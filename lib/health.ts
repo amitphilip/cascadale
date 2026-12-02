@@ -43,6 +43,8 @@ export type HealthInput = {
   /** recently posted transactions, to drop pending ones that have since posted */
   posted: PostedTx[]
   seriesBreaks: SeriesBreak[]
+  /** what to ask about each member's pay before planning on it (lib/income-sources.ts incomeWarnings) */
+  income?: string[]
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100
@@ -192,6 +194,8 @@ export function buildDataHealth(input: HealthInput) {
       `"${b.ended.example}" stopped after ${b.ended.lastDate} and "${b.candidate.example}" started at a similar amount: confirm whether it replaced it`
     )
 
+  for (const w of input.income ?? []) warnings.push(w)
+
   return {
     checkedAt: now.toISOString(),
     status: warnings.length ? ("attention" as const) : ("ok" as const),
@@ -218,6 +222,7 @@ export function buildDataHealth(input: HealthInput) {
       pending: true as const,
     })),
     seriesToConfirm: input.seriesBreaks,
+    income: input.income ?? [],
   }
 }
 

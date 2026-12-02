@@ -65,9 +65,9 @@ export async function loadAllocationBasis(opts: { mine: number[]; plan: CurrentP
   // through tomorrow, so a late pay's cycle still takes in today
   const through = cycle.end > today ? cycle.end : format(addDays(parseISO(today), 1), "yyyy-MM-dd")
   const [txs, categories] = await Promise.all([getMonthMoves(cycle.start, through), getCategories()])
-  // each account's main pay: its largest regular income
+  // each account's main pay: the one confirmed as it, else its largest regular income
   const payEvery = new Map<number, PayEvery>()
-  for (const s of [...sources].sort((a, b) => b.monthly - a.monthly)) {
+  for (const s of [...sources].sort((a, b) => Number(b.isMainPay) - Number(a.isMainPay) || b.monthly - a.monthly)) {
     if (s.accountId !== null && s.every && !payEvery.has(s.accountId)) payEvery.set(s.accountId, s.every)
   }
   const args = {
@@ -97,8 +97,23 @@ export async function loadAllocationBasis(opts: { mine: number[]; plan: CurrentP
     plan: opts.plan,
     inputs: opts.inputs,
     moves,
-    fingerprint: shortTermFingerprint({ cycleStart: cycle.start, planId: opts.plan.plan.id, pays, moves }),
+    fingerprint: shortTermFingerprint({
+      cycleStart: cycle.start,
+      planId: opts.plan.plan.id,
+      pays,
+      moves,
+      confirmedPay: confirmedPayOf(sources, cycle),
+    }),
   }
+}
+
+/** The confirmed source the cycle's pay comes from, as a fingerprint part: its amount and dates. */
+function confirmedPayOf(
+  sources: { name: string; accountId: number | null; amount: number; nextDate: string | null; origin: string; sourceId: number | null }[],
+  cycle: { end: string; pay: { name: string; accountId: number } | null }
+) {
+  const s = cycle.pay && sources.find((x) => x.name === cycle.pay!.name && x.accountId === cycle.pay!.accountId)
+  return s && s.origin === "confirmed" ? `income_source:${s.sourceId}:${s.amount}:${s.nextDate}:${cycle.end}` : null
 }
 
 export type AllocationBasis = NonNullable<Awaited<ReturnType<typeof loadAllocationBasis>>>

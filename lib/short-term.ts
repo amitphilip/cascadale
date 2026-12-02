@@ -92,12 +92,16 @@ export function shortTermFingerprint(input: {
   /** the cycle's pays into your accounts, by transaction id */
   pays: number[]
   moves: CycleMove[]
+  /** the confirmed main pay the cycle runs on, when there is one: a change to it marks the allocation stale */
+  confirmedPay?: string | null
 }) {
   const basis = JSON.stringify([
     input.cycleStart,
     input.planId,
     [...input.pays].sort((a, b) => a - b),
     input.moves.map((m) => [m.id, m.amount, m.toAccountId]),
+    // only when set, so allocations made before income sources existed don't all go stale
+    ...(input.confirmedPay ? [input.confirmedPay] : []),
   ])
   return createHash("sha256").update(basis).digest("hex").slice(0, 32)
 }

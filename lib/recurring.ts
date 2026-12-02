@@ -76,6 +76,8 @@ const MAX_GROWTH = 1
 const MIN_GROWTH = -0.5
 
 export type RecurringTx = {
+  /** the transaction's id, when the query gives it (income classifications go by it) */
+  id?: number
   date: string
   accountId: number
   description: string
@@ -86,6 +88,8 @@ export type RecurringTx = {
   ruleId: number | null
   /** your note on that rule, e.g. what the merchant actually is */
   ruleNote: string | null
+  /** classified as a regular pay: always on its series' schedule (income only) */
+  regular?: boolean
 }
 
 /** Your choices for one merchant series. */
@@ -122,8 +126,21 @@ export type RecurringSeries = {
   /** +1 money in, −1 money out */
   direction: 1 | -1
   cadence: Cadence
-  /** per-date totals, oldest first, as positive amounts */
+  /** per-date totals, oldest first, as positive amounts: every payment, extras included */
   occurrences: Occurrence[]
+  /**
+   * The payments on the series' schedule, per date, oldest first. latest, lastDate, nextDate
+   * and example come from these. For money out it's every occurrence; for money in, payments
+   * well before the next payday and payments under a new description from the same payer
+   * are left out (see splitSchedule) and listed in extras.
+   */
+  schedule: Occurrence[]
+  /** money in only: payments in the series that aren't its regular pay (a bonus, back pay), each with its description */
+  extras: (Occurrence & { description: string; accountId: number; ids: number[] })[]
+  /** the ids of the transactions on the schedule, when the query gave them */
+  scheduleIds?: number[]
+  /** set when a stored income source (lib/income-sources.ts) made or confirmed this series */
+  source?: { id: number; origin: "detected" | "confirmed"; isMainPay: boolean; memberId: string | null }
   firstDate: string
   lastDate: string
   /** expected date of the next occurrence */
@@ -349,6 +366,116 @@ export function growthFactor(rate: number) {
   return total / 12
 }
 
+/** Same-day payments (e.g. several loan repayments) are one occurrence. */
+function perDate(txs: RecurringTx[]): Occurrence[] {
+  const byDate = new Map<string, number>()
+  for (const t of txs) byDate.set(t.date, (byDate.get(t.date) ?? 0) + Math.abs(t.amount))
+  return [...byDate]
+    .map(([date, amount]) => ({ date, amount: round2(amount) }))
+    .sort((a, b) => a.date.localeCompare(b.date))
+}
+
+const datesOf = (txs: RecurringTx[]) => [...new Set(txs.map((t) => t.date))].sort()
+
+/**
+ * Money in: which of a series' payments are its regular pay, and which are extras on top.
+ *
+ * - One payer can describe its payments more than one way ("Fph Ltd Nzd" for the salary,
+ *   "Fph Ltd Nzd Sal & Wages" for a bonus) and a rule can catch both. The description with an
+ *   established cadence of its own (3 or more payments) is the pay. Another description
+ *   joins it only once it has 2 or more payments on the same cadence and started after the
+ *   established one stopped: a pay that changed its name, not one landing alongside it.
+ *   Until then its payments are extras, so one new payment never takes the series over.
+ * - A payment well before the next payday (under half a cadence after the last) is a second
+ *   payment in the same slot: the one nearer the usual amount is the pay, the other an extra.
+ * - A transaction classified as a regular pay is always on the schedule.
+ *
+ * Returns null when what's left isn't regular.
+ */
+function splitSchedule(g: RecurringTx[]): { cadence: Cadence; schedule: RecurringTx[]; extras: RecurringTx[] } | null {
+  const subs = [...Map.groupBy(g, (t) => counterpartyKey(t.description))].map(([key, txs]) => ({
+    key,
+    txs,
+    dates: datesOf(txs),
+  }))
+  const established = subs.filter((s) => s.txs.some((t) => t.regular) || detectCadence(s.dates) !== null)
+  let onSchedule = g
+  if (subs.length > 1 && established.length) {
+    const main = established.sort(
+      (a, b) => b.dates.length - a.dates.length || b.dates.at(-1)!.localeCompare(a.dates.at(-1)!)
+    )[0]
+    const cad = detectCadence(main.dates)
+    const { min, max } = CADENCE_DAYS[cad ?? "monthly"]
+    const joins = (s: (typeof subs)[number]) => {
+      if (s === main) return true
+      if (s.dates.length < 2 || s.dates[0] <= main.dates.at(-1)!) return false
+      const gaps = s.dates.slice(1).map((d, i) => daysBetween(s.dates[i], d))
+      return gaps.every((x) => x >= min && x <= max)
+    }
+    const keys = new Set(subs.filter(joins).map((s) => s.key))
+    onSchedule = g.filter((t) => t.regular || keys.has(counterpartyKey(t.description)))
+  }
+
+  const cadence = detectCadence(datesOf(onSchedule))
+  if (!cadence) return null
+  const { schedule, extras } = slotSchedule(onSchedule, cadence)
+  const inSchedule = new Set(schedule)
+  return {
+    cadence: detectCadence(datesOf(schedule)) ?? cadence,
+    schedule,
+    extras: [...extras, ...g.filter((t) => !inSchedule.has(t) && !extras.includes(t))],
+  }
+}
+
+/**
+ * One payment per payday: a payment under half a cadence after the one before is a second
+ * payment in the same slot, and the one nearer the usual amount is the pay (a transaction
+ * classified regular always is). Returns the pays and the extras, oldest first.
+ */
+export function slotSchedule(txs: RecurringTx[], cadence: Cadence) {
+  const half = CADENCE_DAYS[cadence].min / 2
+  const usual = median(perDate(txs).map((o) => o.amount))
+  const slots = [...Map.groupBy(txs, (t) => t.date)]
+    .map(([date, ts]) => ({ date, txs: ts }))
+    .sort((a, b) => a.date.localeCompare(b.date))
+  const kept: typeof slots = []
+  const extras: RecurringTx[] = []
+  const total = (s: (typeof slots)[number]) => sum(s.txs.map((t) => Math.abs(t.amount)))
+  const pinned = (s: (typeof slots)[number]) => s.txs.some((t) => t.regular)
+  for (const slot of slots) {
+    const prev = kept.at(-1)
+    if (!prev || daysBetween(prev.date, slot.date) >= half) {
+      kept.push(slot)
+      continue
+    }
+    // two payments in one slot: keep the pinned one, else the one nearer the usual amount
+    const keepNew =
+      pinned(slot) !== pinned(prev)
+        ? pinned(slot)
+        : Math.abs(total(slot) - usual) < Math.abs(total(prev) - usual)
+    if (keepNew) {
+      extras.push(...prev.txs)
+      kept[kept.length - 1] = slot
+    } else extras.push(...slot.txs)
+  }
+  return { schedule: kept.flatMap((s) => s.txs), extras }
+}
+
+/** Extras of a series, one per date and description. */
+export function extrasOf(txs: RecurringTx[]): RecurringSeries["extras"] {
+  return [...Map.groupBy(txs, (t) => `${t.date}|${counterpartyKey(t.description)}`).values()]
+    .map((ts) => ({
+      date: ts[0].date,
+      amount: round2(sum(ts.map((t) => Math.abs(t.amount)))),
+      description: ts.at(-1)!.description,
+      accountId: ts[0].accountId,
+      ids: ts.flatMap((t) => (t.id === undefined ? [] : [t.id])),
+    }))
+    .sort((a, b) => a.date.localeCompare(b.date))
+}
+
+export { perDate }
+
 /**
  * Group transactions by category, direction and merchant, and keep the groups that
  * repeat on a regular cadence. `dataEnd` is the last date with data, used to tell
@@ -363,40 +490,49 @@ export function detectRecurring(
     const g = members
       .flatMap((m) => m.txs)
       .sort((a, b) => a.date.localeCompare(b.date))
-    // same-day charges (e.g. several loan repayments) are one occurrence
-    const byDate = new Map<string, number>()
-    for (const t of g)
-      byDate.set(t.date, (byDate.get(t.date) ?? 0) + Math.abs(t.amount))
-    const occurrences = [...byDate]
-      .map(([date, amount]) => ({ date, amount: round2(amount) }))
-      .sort((a, b) => a.date.localeCompare(b.date))
-    const cadence = detectCadence(occurrences.map((o) => o.date))
+    const occurrences = perDate(g)
+    const direction = directionOf(g[0])
+    let cadence: Cadence | null
+    let scheduled = g
+    let extraTxs: RecurringTx[] = []
+    if (direction > 0) {
+      const split = splitSchedule(g)
+      if (!split) continue
+      ;({ cadence, schedule: scheduled, extras: extraTxs } = split)
+    } else {
+      cadence = detectCadence(occurrences.map((o) => o.date))
+    }
     if (!cadence) continue
+    const schedule = direction > 0 ? perDate(scheduled) : occurrences
+    const extras = extrasOf(extraTxs)
 
     const { days } = CADENCE_DAYS[cadence]
     const first = occurrences[0]
-    const last = occurrences[occurrences.length - 1]
+    const last = schedule[schedule.length - 1]
     const total = sum(occurrences.map((o) => o.amount))
     // each occurrence covers one cadence, so the span runs to a cadence after the last one,
     // capped at the end of the data
     const spanEnd = Math.min(
       daysBetween(first.date, dataEnd) + 1,
-      daysBetween(first.date, last.date) + days
+      daysBetween(first.date, occurrences[occurrences.length - 1].date) + days
     )
     const span = Math.max(spanEnd, days)
 
-    const byAccount = Map.groupBy(g, (t) => t.accountId)
+    const byAccount = Map.groupBy(scheduled, (t) => t.accountId)
     const accountId = [...byAccount].sort((a, b) => b[1].length - a[1].length)[0][0]
 
     out.push({
       key: members[0].key,
       categoryId: g[0].categoryId,
       accountId,
-      example: g[g.length - 1].description,
+      example: scheduled[scheduled.length - 1].description,
       note: g.find((t) => t.ruleNote)?.ruleNote ?? null,
-      direction: directionOf(g[0]),
+      direction,
       cadence,
       occurrences,
+      schedule,
+      scheduleIds: scheduled.flatMap((t) => (t.id === undefined ? [] : [t.id])),
+      extras,
       firstDate: first.date,
       lastDate: last.date,
       nextDate: addDays(last.date, days),
@@ -404,7 +540,7 @@ export function detectRecurring(
       latest: last.amount,
       latestMonthly: round2((last.amount * DAYS_PER_MONTH) / days),
       averageMonthly: round2((total / span) * DAYS_PER_MONTH),
-      trend: detectTrend(occurrences),
+      trend: detectTrend(schedule),
       total: round2(total),
       aliases: members.map((m) => m.key),
       counterparty: members[0].counterparty,
@@ -444,7 +580,7 @@ export function findSeriesBreaks(
         key: x.key,
         counterparty: x.counterparty,
         example: x.example,
-        dates: x.occurrences.map((o) => o.date),
+        dates: x.schedule.map((o) => o.date),
         amount: x.latest,
       })),
     ...[...unmatched].map(([key, g]) => ({
@@ -618,6 +754,14 @@ export function buildBudget({
       g.other += amount
       m.other += amount
     }
+  }
+
+  // a series with no transactions in the window yet (a confirmed pay that hasn't landed)
+  // still projects, on a line of its own
+  for (const s of series) {
+    const key = lineKey(s.categoryId, s.direction)
+    if (!groups.has(key))
+      groups.set(key, { categoryId: s.categoryId, direction: s.direction, total: 0, other: 0, byMonth: new Map() })
   }
 
   const seriesByLine = Map.groupBy(series, (s) =>

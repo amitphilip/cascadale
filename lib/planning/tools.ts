@@ -25,6 +25,8 @@ import {
   rejectChange,
 } from "@/lib/planning/plan-edit"
 import { commitPurchase, runWhatIf } from "@/lib/planning/purchase"
+import { CLASSIFICATIONS, INCOME_CADENCES, SOURCE_KINDS } from "@/lib/income-sources"
+import { classifyIncomeTransaction, endIncomeSource, loadIncomeSources, setIncomeSource } from "@/lib/income-sources-data"
 import { todayLocal } from "@/supabase/functions/_shared/akahu"
 
 // Claude's planning tools (see supabase/migrations/20261127000000_claude_planning.sql):
@@ -188,6 +190,78 @@ export const PLANNING_TOOLS: CasTool[] = [
     run: async () => ({ today: todayLocal(), cards: await loadCardPositions(3) }),
   }),
 
+  // ── Income ──
+  tool({
+    name: "get_income_sources",
+    title: "Income sources",
+    access: "read",
+    description:
+      "Every income source Cascadale has detected or been told about, by member: each regular pay (kind regular_pay) with its cadence (week, fortnight, month), expected amount, lastAmount, lastDate, nextDate and status (due, late, ended), isMainPay (the pay the member's pay cycle runs on), origin (detected from the transactions, or confirmed by a person, which detection never overrides), occurrences, confidence, effectiveFrom and effectiveTo, and extras (payments off the schedule under the same description, each with its transactionIds and classification); then other income under its own description (kind irregular: a bonus under a new name, interest, refunds) and ignored sources. id is set on stored sources (null for one only detected); matchKey is what set_income_source takes. warnings says what to ask the member about before planning on their pay; classifications lists the transactions classified by hand. Check this before planning, and whenever a pay looks wrong.",
+    input: { memberId },
+    run: async ({ memberId: id }) => {
+      const m = id ? await resolveMember(id) : null
+      return loadIncomeSources(m?.id ?? null)
+    },
+  }),
+
+  tool({
+    name: "set_income_source",
+    title: "Confirm or change an income source",
+    access: "action",
+    description: `${CHANGES_DATA} Confirm a member's income source, or change one (id, or the same account and matchKey; fields left out keep their value). Saved as confirmed: detection never overrides it. kind is regular_pay (a pay on a cadence: projected income, the pays still due and the pay cycle run on it), irregular (money in, but not a pay to plan on) or ignored (not income). For a regular pay give cadence, and the schedule as nextDate (any coming payday) or, monthly, anchorDay (e.g. 19 for around the 19th); the amount as a fixed amount, or amountMode latest (the latest payment, the default) or average_3 (the last three). isMainPay true makes it the pay the member's cycle runs on and clears their other main pay. A member's own income changes straight away; the other member's waits as a pending change for them to approve (approve_change, in their own session). Ask the member before calling it, and never in a scheduled run. Returns what moved: projected monthly income, the member's pays still due this month and their pay cycle, before and after. Once it applies, save a decision note (save_note) saying what was confirmed, e.g. "Mary's pay is Fph Ltd Nzd, monthly around the 19th".`,
+    input: {
+      id: z.number().int().positive().optional().describe("The stored source to change (get_income_sources' id); omit to confirm a new one"),
+      memberId: z.string().trim().min(1).describe("Whose income it is, by id or name"),
+      accountId: z.number().int().positive().describe("The account it lands in"),
+      matchKey: z.string().trim().min(1).max(120).describe('What its transactions carry, e.g. "Fph Ltd Nzd" (get_income_sources\' matchKey or a description); compared after normalising'),
+      kind: z.enum(SOURCE_KINDS).optional().describe("Default regular_pay"),
+      cadence: z.enum(INCOME_CADENCES).nullable().optional(),
+      amount: z.number().nonnegative().nullable().optional().describe("The expected amount per payment; leave out to take it from the payments (amountMode)"),
+      amountMode: z.enum(["latest", "average_3"]).nullable().optional(),
+      nextDate: isoDate.nullable().optional().describe("Any coming payday, which sets the schedule"),
+      anchorDay: z.number().int().min(1).max(31).nullable().optional().describe("A monthly pay's day of the month"),
+      isMainPay: z.boolean().optional(),
+      effectiveFrom: isoDate.nullable().optional(),
+      effectiveTo: isoDate.nullable().optional(),
+      reason,
+      askedBy: memberId.describe("Who asked for it; defaults to the signed-in person"),
+    },
+    run: async ({ reason: why, askedBy, amount, amountMode, ...fields }) => {
+      if (amount != null && amountMode) throw new Error("Give amount or amountMode, not both")
+      return setIncomeSource({ ...fields, amount, amountMode }, { askedBy: await asker(askedBy), madeBy: "claude", reason: why })
+    },
+  }),
+
+  tool({
+    name: "classify_income_transaction",
+    title: "Classify an income transaction",
+    access: "action",
+    description: `${CHANGES_DATA} Mark one income transaction: one_off (a bonus, refund or gift: still money in for its month, but never used to detect or change a regular pay), regular (always part of its pay's schedule), or not_income (left out of income, e.g. a transfer between the household's own accounts). Applied straight away for the signed-in member's own accounts and joint ones, and for a one-off that isn't one of the other member's regular pays; otherwise it waits for that member to approve. Confirm with the account holder first.`,
+    input: {
+      transactionId: z.number().int().positive(),
+      as: z.enum(CLASSIFICATIONS),
+      reason,
+      askedBy: memberId.describe("Who asked for it; defaults to the signed-in person"),
+    },
+    run: async ({ transactionId, as, reason: why, askedBy }) =>
+      classifyIncomeTransaction(transactionId, as, { askedBy: await asker(askedBy), madeBy: "claude", reason: why }),
+  }),
+
+  tool({
+    name: "end_income_source",
+    title: "End an income source",
+    access: "action",
+    description: `${CHANGES_DATA} End a stored income source from a date (a job ending, unpaid leave): no pays are expected from it after effectiveTo. It's kept as history, not deleted. Detection-only sources have no id: confirm them first with set_income_source. A member's own ends straight away; the other member's waits for them to approve.`,
+    input: {
+      id: z.number().int().positive(),
+      effectiveTo: isoDate.describe("The last day it applies"),
+      reason,
+      askedBy: memberId.describe("Who asked for it; defaults to the signed-in person"),
+    },
+    run: async ({ id, effectiveTo, reason: why, askedBy }) =>
+      endIncomeSource(id, effectiveTo, { askedBy: await asker(askedBy), madeBy: "claude", reason: why }),
+  }),
+
   // ── The plan ──
   tool({
     name: "upsert_plan_item",
@@ -228,7 +302,7 @@ export const PLANNING_TOOLS: CasTool[] = [
     name: "list_pending_changes",
     title: "Pending plan changes",
     access: "read",
-    description: "Long-term plan changes waiting for approval (or, with status, those approved or rejected): what each would do (payload against before), why, who asked, and who can approve it.",
+    description: "Changes waiting for a member's approval (or, with status, those approved or rejected): long-term plan changes (kind upsert, remove) and changes to a member's income by the other member (income_set, income_end, income_classify). What each would do (payload against before), why, who asked, and who can approve it.",
     input: { status: z.enum(["pending", "approved", "rejected", "all"]).optional() },
     run: ({ status }) => listPending(status ?? "pending"),
   }),
@@ -237,7 +311,7 @@ export const PLANNING_TOOLS: CasTool[] = [
     name: "approve_change",
     title: "Approve a plan change",
     access: "action",
-    description: `${CHANGES_DATA} Approve a pending plan change and apply it, as the member named. Only call this when that member has seen the change and said yes in this conversation; never on your own judgement and never in a scheduled run. memberId must be the signed-in person (someone else approves in their own session), and a personal item's change only its owner can approve.`,
+    description: `${CHANGES_DATA} Approve a pending change (to the plan, or to the member's own income) and apply it, as the member named. Only call this when that member has seen the change and said yes in this conversation; never on your own judgement and never in a scheduled run. memberId must be the signed-in person (someone else approves in their own session), and a personal item's change only its owner can approve.`,
     input: { id: z.number().int().positive(), memberId: z.string().trim().min(1).describe("The approving member, by id or name: the signed-in person") },
     run: ({ id, memberId: who }) => approveChange(id, who, "claude"),
   }),
@@ -255,7 +329,7 @@ export const PLANNING_TOOLS: CasTool[] = [
     name: "get_change_log",
     title: "Change log",
     access: "read",
-    description: "Every change to the plan, the short-term allocations and committed purchases since a date (default the last 30 days), newest first: who asked, who made it (claude or you), why, and the values before and after. Pending changes show when proposed, approved or rejected.",
+    description: "Every change to the plan, the short-term allocations, committed purchases, income sources and income classifications since a date (default the last 30 days), newest first: who asked, who made it (claude or you), why, and the values before and after. Pending changes show when proposed, approved or rejected.",
     input: { since: isoDate.optional() },
     run: ({ since }) => changeLog(since),
   }),
