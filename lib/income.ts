@@ -142,18 +142,17 @@ function annualTrend(values: number[]) {
 /**
  * Split each payment in a series into its regular part and anything on top. A bonus stands
  * out from the typical payments both before and after it (a raise only from those before);
- * an extra payment lands well before the next payday is due.
+ * an extra payment is one detection left off the schedule (see splitSchedule in
+ * lib/recurring.ts): well before the next payday, or under a new description from the payer.
  */
 function splitPayments(s: RecurringSeries) {
-  const occ = s.occurrences.map((o) => o.amount)
+  const schedule = s.schedule ?? s.occurrences
+  const occ = schedule.map((o) => o.amount)
   const typical = (xs: number[]) => (xs.length ? median(xs) : null)
-  const gap = CADENCE_DAYS[s.cadence].min / 2
-  return s.occurrences.map((o, i) => {
+  const regular = schedule.map((o, i) => {
     const prior = occ.slice(Math.max(0, i - NEIGHBOURS), i)
     const next = occ.slice(i + 1, i + 1 + NEIGHBOURS)
     const usual = typical([...prior, ...next]) ?? o.amount
-    if (i > 0 && daysBetween(s.occurrences[i - 1].date, o.date) < gap)
-      return { date: o.date, regular: 0, extra: o.amount, kind: "extra" as const, usual }
     const before = typical(prior)
     const after = typical(next)
     const bonus =
@@ -162,12 +161,22 @@ function splitPayments(s: RecurringSeries) {
       (after === null || o.amount > after * BONUS_RATIO)
     return {
       date: o.date,
+      description: s.example,
       regular: bonus ? usual : o.amount,
       extra: bonus ? round2(o.amount - usual) : 0,
       kind: bonus ? ("bonus" as const) : null,
       usual,
     }
   })
+  const extras = (s.extras ?? []).map((o) => ({
+    date: o.date,
+    description: o.description,
+    regular: 0,
+    extra: o.amount,
+    kind: "extra" as const,
+    usual: typical(occ) ?? o.amount,
+  }))
+  return [...regular, ...extras].sort((a, b) => a.date.localeCompare(b.date))
 }
 
 export function analyzeIncome({
@@ -208,8 +217,15 @@ export function analyzeIncome({
     if (o.date >= from) oneOffs.push(o)
   }
 
+  // a series' own payments, by id where the query gave them: a payment classified one-off
+  // shares its series' key but isn't one of its payments, so it counts as a one-off here
+  const inSeries = new Map(
+    incomeSeries.map((s) => [s.key, new Set([...(s.scheduleIds ?? []), ...(s.extras ?? []).flatMap((e) => e.ids)])])
+  )
   for (const tx of txs) {
-    if (activeKeys.has(seriesOf(bySeriesKey, tx)?.key ?? "")) continue
+    const s = seriesOf(bySeriesKey, tx)
+    const own = s && (tx.id === undefined || !s.scheduleIds || inSeries.get(s.key)!.has(tx.id))
+    if (s && own && activeKeys.has(s.key)) continue
     addOneOff({
       date: tx.date,
       description: tx.description,
@@ -247,7 +263,7 @@ export function analyzeIncome({
       if (p.extra > 0)
         addOneOff({
           date: p.date,
-          description: s.example,
+          description: p.description,
           categoryId: s.categoryId,
           amount: p.extra,
           kind: p.kind,

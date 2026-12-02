@@ -5,6 +5,7 @@ import { addDays, format, parseISO } from "date-fns"
 import { budgetPeriod, refreshPercentBudgets } from "@/lib/budget-percent"
 import { monthOf } from "@/lib/budget-tracking"
 import { paysDue } from "@/lib/income"
+import { loadIncomeModel } from "@/lib/income-sources-data"
 import { planOneOff } from "@/lib/one-offs"
 import { oneOffFigure, planFigures, type CategoryFigure } from "@/lib/plan-figures"
 import {
@@ -14,10 +15,9 @@ import {
   getCategories,
   getOneOffs,
   getPeople,
-  getRecurringInputs,
   getSettings,
 } from "@/lib/queries"
-import { buildBudget, CADENCE_LABELS, detectRecurring, parseBasis } from "@/lib/recurring"
+import { buildBudget, CADENCE_LABELS, parseBasis } from "@/lib/recurring"
 import { todayLocal } from "@/supabase/functions/_shared/akahu"
 
 const round2 = (n: number) => Math.round(n * 100) / 100
@@ -25,7 +25,8 @@ const DEBT_TYPES = ["loan", "credit_line"]
 
 /**
  * Everything a plan is made from, as Cas reads it and the Plan page shows it: projected
- * income and its sources, each expense category's projection against its budget, recurring
+ * income and its sources (detected, with the household's confirmed sources and
+ * classifications applied: lib/income-sources.ts), each expense category's projection against its budget, recurring
  * bills, one-off payments with what they still need, the pays still due this month,
  * accounts and who holds them. Null before there are any transactions.
  */
@@ -33,9 +34,9 @@ export async function loadPlanInputs() {
   const today = todayLocal()
   const window = await getAverageWindow()
   if (!window) return null
-  const [{ txs, overrides, projections }, categories, accounts, { oneOffs }, holders, people, fmt] =
+  const [model, categories, accounts, { oneOffs }, holders, people, fmt] =
     await Promise.all([
-      getRecurringInputs(window),
+      loadIncomeModel(window),
       getCategories(),
       getAccountsWithBalances(),
       getOneOffs(),
@@ -43,9 +44,11 @@ export async function loadPlanInputs() {
       getPeople(),
       getSettings(),
     ])
+  if (!model) return null
+  const { txs, series, overrides, projections } = model
   const lines = buildBudget({
     txs,
-    series: detectRecurring(txs, window.last),
+    series,
     window,
     defaultBasis: parseBasis(undefined),
     overrides: new Map(overrides.map((o) => [o.key, o])),
@@ -102,9 +105,14 @@ export async function loadPlanInputs() {
           nextDate: s.nextDate,
           account: accountName.get(s.accountId) ?? null,
           accountId: s.accountId,
+          /** confirmed: a person set it (set_income_source); detected: found from the transactions */
+          origin: s.source?.origin ?? ("detected" as const),
+          /** confirmed as the member's main pay: their pay cycle runs on it */
+          isMainPay: s.source?.isMainPay ?? false,
+          sourceId: s.source?.id ?? null,
         })),
         ...(other > 0
-          ? [{ name: `Other ${nameOf(l.categoryId, 1)}`, category: nameOf(l.categoryId, 1), cadence: "Irregular", amount: other, monthly: other, lastDate: null, nextDate: null, account: null, accountId: null }]
+          ? [{ name: `Other ${nameOf(l.categoryId, 1)}`, category: nameOf(l.categoryId, 1), cadence: "Irregular", amount: other, monthly: other, lastDate: null, nextDate: null, account: null, accountId: null, origin: "detected" as const, isMainPay: false, sourceId: null }]
           : []),
       ]
     }),

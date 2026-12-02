@@ -2,8 +2,9 @@ import "server-only"
 
 import { getDb, must } from "@/lib/db"
 import type { BudgetPeriod, Category } from "@/lib/db/schema"
-import { getAverageWindow, getCategories, getRecurringInputs } from "@/lib/queries"
-import { buildBudget, detectRecurring, parseBasis } from "@/lib/recurring"
+import { loadIncomeModel } from "@/lib/income-sources-data"
+import { getCategories } from "@/lib/queries"
+import { buildBudget, parseBasis } from "@/lib/recurring"
 
 // Budgets set as a percentage of projected income. The percentage is kept on the category;
 // its amount is what that percentage of projected monthly income (on the default basis,
@@ -11,14 +12,17 @@ import { buildBudget, detectRecurring, parseBasis } from "@/lib/recurring"
 
 const WEEKS_PER_MONTH = 52 / 12
 
-/** Projected monthly income on the default basis, or null before there's any data. */
+/**
+ * Projected monthly income on the default basis, with the household's confirmed income
+ * sources and classifications applied, or null before there's any data.
+ */
 export async function projectedMonthlyIncome(): Promise<number | null> {
-  const window = await getAverageWindow()
-  if (!window) return null
-  const { txs, overrides, projections } = await getRecurringInputs(window)
+  const model = await loadIncomeModel()
+  if (!model) return null
+  const { txs, series, overrides, projections, window } = model
   const lines = buildBudget({
     txs,
-    series: detectRecurring(txs, window.last),
+    series,
     window,
     defaultBasis: parseBasis(undefined),
     overrides: new Map(overrides.map((o) => [o.key, o])),

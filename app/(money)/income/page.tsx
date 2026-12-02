@@ -18,8 +18,9 @@ import {
 } from "@/components/ui/table"
 import { formatDate, formatMoney, formatMonth, type MoneyFormat } from "@/lib/format"
 import { analyzeIncome, isIncome, type IncomeMonth } from "@/lib/income"
-import { getAverageWindow, getCategories, getRecurringInputs, getSettings } from "@/lib/queries"
-import { CADENCE_LABELS, detectRecurring } from "@/lib/recurring"
+import { loadIncomeModel } from "@/lib/income-sources-data"
+import { getAverageWindow, getCategories, getSettings } from "@/lib/queries"
+import { CADENCE_LABELS } from "@/lib/recurring"
 import { cn } from "@/lib/utils"
 
 export const metadata: Metadata = { title: "Income" }
@@ -67,14 +68,17 @@ export default async function IncomePage({
     getAverageWindow(RANGE_MONTHS.all),
     getAverageWindow(RANGE_MONTHS[range]),
   ])
-  const { txs, overrides } = await getRecurringInputs(history)
+  // with the household's confirmed sources and classifications applied: a payment classified
+  // one-off shows as one, whatever series it came from
+  const model = await loadIncomeModel(history)
 
-  const income = txs.filter(isIncome)
+  const income = (model?.txs ?? []).filter(isIncome)
+  const overrides = model?.overrides ?? []
   const { months: rows, years, sources, oneOffs, trend } =
-    history && window
+    history && window && model
       ? analyzeIncome({
           txs: income,
-          series: detectRecurring(income, history.last),
+          series: model.series,
           overrides: new Map(overrides.map((o) => [o.key, o])),
           start: history.start,
           end: history.last,

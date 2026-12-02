@@ -1,8 +1,8 @@
 // The My view's allocation: what the plan does with your pay this pay cycle, and how it's
 // going. Pure, so Home and the tests agree.
 //
-// - The cycle: from the day your main pay (the largest regular income into your accounts)
-//   last landed to the day before the next one is due. It moves on by itself each payday.
+// - The cycle: from the day your main pay (the one confirmed as it, else the largest regular
+//   income into your accounts) last landed to the day before the next one is due. It moves on by itself each payday.
 //   Without a regular pay to go by, it's the calendar month.
 // - Your pay: the pays into your accounts in the cycle, landed and still due.
 // - Moves: each allocation leaving one of your accounts. On the cycle's own pay and cadence
@@ -73,6 +73,8 @@ export type PaySource = {
   monthly: number
   lastDate: string | null
   nextDate: string | null
+  /** confirmed as the member's main pay (set_income_source): the cycle runs on it */
+  isMainPay?: boolean
 }
 
 /** A regular bill, as the plan inputs list it. */
@@ -125,7 +127,7 @@ export function payCycle(input: {
         s.lastDate <= today &&
         daysFrom(s.nextDate, today) <= GRACE_DAYS
     )
-    .sort((a, b) => b.monthly - a.monthly)[0]
+    .sort((a, b) => Number(b.isMainPay ?? false) - Number(a.isMainPay ?? false) || b.monthly - a.monthly)[0]
   if (!main) {
     const month = monthOf(today)
     return { ...month, pay: null }

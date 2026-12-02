@@ -83,9 +83,9 @@ function needReason(reason: string | undefined | null) {
 
 /** Record a change in the log. */
 export async function logChange(row: {
-  entity: "plan_item" | "short_term" | "purchase" | "pending"
+  entity: "plan_item" | "short_term" | "purchase" | "pending" | "income_source" | "income_classification"
   entityId: number | null
-  action: "create" | "update" | "remove" | "set" | "commit" | "approve" | "reject" | "propose"
+  action: "create" | "update" | "remove" | "set" | "commit" | "approve" | "reject" | "propose" | "end" | "classify"
   who: Who
   before?: unknown
   after?: unknown
@@ -190,10 +190,12 @@ async function checkItem(item: ItemValues, override: boolean) {
 
 export type PendingChange = {
   id: number
-  kind: "upsert" | "remove"
+  /** upsert and remove are plan items; income_* are a member's income (lib/income-sources-data.ts) */
+  kind: "upsert" | "remove" | "income_set" | "income_end" | "income_classify"
   planItemId: number | null
-  payload: ItemValues | Record<string, never>
-  before: ItemValues | null
+  incomeSourceId: number | null
+  payload: ItemValues | Record<string, unknown>
+  before: ItemValues | Record<string, unknown> | null
   reason: string
   askedBy: string | null
   madeBy: ChangeMaker
@@ -208,7 +210,7 @@ export type PendingChange = {
 }
 
 const PENDING_COLUMNS =
-  "id, kind, planItemId:plan_item_id, payload, before, reason, askedBy:asked_by, madeBy:made_by, shared, approverId:approver_id, purchase, status, decidedBy:decided_by, decidedAt:decided_at, decisionReason:decision_reason, createdAt:created_at"
+  "id, kind, planItemId:plan_item_id, incomeSourceId:income_source_id, payload, before, reason, askedBy:asked_by, madeBy:made_by, shared, approverId:approver_id, purchase, status, decidedBy:decided_by, decidedAt:decided_at, decisionReason:decision_reason, createdAt:created_at"
 
 /**
  * Propose adding (no id) or changing a plan item. Fields left out of a change keep their
@@ -309,6 +311,13 @@ async function describePending(p: PendingChange) {
   }
 }
 
+/** One pending change by id, described. */
+export async function describePendingChange(id: number) {
+  const [row] = await must<PendingChange[]>((await getDb()).from("pending_plan_changes").select(PENDING_COLUMNS).eq("id", id))
+  if (!row) throw new Error(`Pending change ${id} not found`)
+  return describePending(row)
+}
+
 export async function listPending(status: "pending" | "approved" | "rejected" | "all" = "pending") {
   let q = (await getDb()).from("pending_plan_changes").select(PENDING_COLUMNS).order("id", { ascending: false }).limit(100)
   if (status !== "all") q = q.eq("status", status)
@@ -334,7 +343,8 @@ async function decider(row: PendingChange, memberId: string) {
   }
   if (!row.shared && row.approverId && row.approverId !== m.id) {
     const owner = members.find((x) => x.id === row.approverId)?.name ?? "its owner"
-    throw new Error(`This change is to ${owner}'s own plan item, so only ${owner} can decide it.`)
+    const what = row.kind.startsWith("income_") ? "income" : "plan item"
+    throw new Error(`This change is to ${owner}'s own ${what}, so only ${owner} can decide it.`)
   }
   return m
 }
@@ -346,9 +356,15 @@ export async function approveChange(id: number, memberId: string, madeBy: Change
   const db = await getDb()
   const who: Who = { askedBy: row.askedBy, madeBy: row.madeBy, reason: row.reason }
   let planItemId = row.planItemId
-  let after: ItemValues | null = null
+  let incomeSourceId = row.incomeSourceId
+  let after: unknown = null
 
-  if (row.kind === "remove") {
+  if (row.kind.startsWith("income_")) {
+    const { applyPendingIncome } = await import("@/lib/income-sources-data")
+    const done = await applyPendingIncome(row)
+    incomeSourceId = done.incomeSourceId
+    after = done.after
+  } else if (row.kind === "remove") {
     await must(db.from("plan_items").update({ removed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", planItemId!))
     await logChange({ entity: "plan_item", entityId: planItemId, action: "remove", who, before: row.before, after: null })
   } else {
@@ -400,7 +416,13 @@ export async function approveChange(id: number, memberId: string, madeBy: Change
   const decided = await must<PendingChange>(
     db
       .from("pending_plan_changes")
-      .update({ status: "approved", decided_by: m.id, decided_at: new Date().toISOString(), plan_item_id: planItemId })
+      .update({
+        status: "approved",
+        decided_by: m.id,
+        decided_at: new Date().toISOString(),
+        plan_item_id: planItemId,
+        ...(incomeSourceId !== null && { income_source_id: incomeSourceId }),
+      })
       .eq("id", id)
       .select(PENDING_COLUMNS)
       .single()
@@ -413,7 +435,7 @@ export async function approveChange(id: number, memberId: string, madeBy: Change
     before: row.before,
     after,
   })
-  return { approved: await describePending(decided), planItemId }
+  return { approved: await describePending(decided), planItemId, incomeSourceId }
 }
 
 /** Reject a pending change as the signed-in member. */

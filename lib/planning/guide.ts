@@ -21,6 +21,7 @@ export const DEFAULT_GUIDE = `## What things mean
 - **One-off**: a known cost coming up (a trip, rates, a fee, a purchase): a total gathered in an account and paid out by a finish date, in one go or in parts. Only linked transactions count towards it.
 - **Budget**: a category's spending limit, weekly (Monday to Sunday) or monthly, as an amount or a percent of projected monthly income. Budgets are the household's.
 - **Note**: what Claude and the household remember between conversations: observations, decisions, preferences and to-dos. A decision about who pays for something (with subject and payerMemberId, or worded "<name> pays <subject>") is a standing rule: plan items that break it are rejected unless override is passed.
+- **Income source**: where a member's money comes from (get_income_sources). A regular pay has a cadence, an expected amount and a next payday; projected income, the pays still due, Home's month, percentage budgets and the pay cycle (from the member's main pay) all run on them. Detected sources are found from the transactions; confirmed ones were set by a person (set_income_source) and detection never overrides them. A transaction classified one_off (classify_income_transaction) counts as money in for its month but never as a pay. A member changes their own income straight away; the other member's waits for them to approve.
 - **Recurring payment**: money that goes out of an account on a weekly, fortnightly, monthly or quarterly cadence, found from the transactions (detect_recurring_payments). Transfers between household accounts count, keyed by the account they go into.
 
 ## How pay cycles work
@@ -33,6 +34,7 @@ Run this for each member, on a schedule or when asked:
 
 1. Check the data: get_sync_status / get_briefing's data_health. Stale feeds or drift mean the numbers can't be trusted yet: say so and stop short of changing anything.
 2. Read this guide (get_system_guide) and the open notes (get_notes). Follow the standing rules.
+2a. Check each member's pay with get_income_sources. If a pay looks wrong (a one-off picked as pay, a missing or late series, an amount change over 25%), ask the member, then fix it with classify_income_transaction or set_income_source before planning.
 3. cycle_position for the member: where the pay cycle stands.
 4. detect_recurring_payments and plan_vs_actual: what really goes out, and where the plan disagrees (amounts over 5% apart, the wrong payer, a standing rule broken, recurring payments with no plan item).
 5. credit_card_due: what each card owes and when it's usually paid.
@@ -85,7 +87,10 @@ export async function buildSystemGuide() {
   const members = people.map((p) => {
     const theirs = pays.filter((s) => s.accountId !== null && holder.get(s.accountId) === p.id)
     const lines = theirs.length
-      ? theirs.map((s) => `  - ${s.name}: ${money(s.amount)} ${s.cadence.toLowerCase()}, into ${s.account} (account ${s.accountId}); last ${s.lastDate}, next ${s.nextDate}`)
+      ? theirs.map(
+          (s) =>
+            `  - ${s.name}: ${money(s.amount)} ${s.cadence.toLowerCase()}, into ${s.account} (account ${s.accountId}); last ${s.lastDate}, next ${s.nextDate}; ${s.origin}${s.isMainPay ? ", main pay" : ""}${s.sourceId !== null ? ` (income source ${s.sourceId})` : ""}`
+        )
       : ["  - No regular pay found into their accounts"]
     return [`- **${p.name}** (memberId ${p.id})${p.isOwner ? ", the household's owner" : ""}`, ...lines].join("\n")
   })
@@ -106,6 +111,8 @@ export async function buildSystemGuide() {
 Cascadale is this household's budgeting app: bank accounts synced hourly from Akahu, transactions, categories and budgets, recurring payments, one-offs, a shared plan, each member's short-term allocation for their pay, and notes. Cascadale keeps the data, the rules and the figures; Claude makes the judgement calls through these tools. Amounts are in ${inputs?.currency ?? "the household's currency"}.
 
 ## Household members and their pay
+
+Each pay says whether it was detected from the transactions or confirmed by a person (set_income_source); get_income_sources has the detail.
 
 ${members.join("\n")}
 ${otherPays.length ? `\nRegular income into joint accounts: ${otherPays.map((s) => `${s.name} ${money(s.amount)} ${s.cadence.toLowerCase()} into ${s.account ?? "an unknown account"}`).join("; ")}.\n` : ""}

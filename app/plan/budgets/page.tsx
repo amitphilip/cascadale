@@ -59,15 +59,14 @@ import {
   getCategories,
   getCategorySpend,
   getCategorySpendBetween,
-  getRecurringInputs,
   getSettings,
 } from "@/lib/queries"
+import { loadIncomeModel } from "@/lib/income-sources-data"
 import {
   BASIS_DESCRIPTIONS,
   BASIS_LABELS,
   buildBudget,
   CADENCE_LABELS,
-  detectRecurring,
   parseBasis,
   growthFactor,
   type BudgetLine,
@@ -101,13 +100,15 @@ export default async function BudgetPage({
     ])
   const basis = parseBasis(basisParam)
   const period = parsePeriod(per)
-  const { txs, overrides, projections } = await getRecurringInputs(window)
+  // income with the household's confirmed sources and classifications applied, as the plan has it
+  const model = await loadIncomeModel(window)
+  const { txs, overrides, projections } = model ?? { txs: [], overrides: [], projections: [] }
 
   const overrideByKey = new Map(overrides.map((o) => [o.key, o]))
-  const lines = window
+  const lines = window && model
     ? buildBudget({
         txs,
-        series: detectRecurring(txs, window.last),
+        series: model.series,
         window,
         defaultBasis: basis,
         overrides: overrideByKey,
