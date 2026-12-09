@@ -60,7 +60,7 @@ export default async function AccountsPage() {
     <>
       <PageHeader
         title="Accounts"
-        description="Balances are the opening balance plus every transaction. Mark whose each account is, so each person's view on Home shows theirs. An interest rate lets Cas weigh paying down debt against saving."
+        description="Balances are the opening balance plus every transaction. Mark whose each account is, so each person's view on Home shows theirs. An interest rate lets Claude weigh paying down debt against saving."
       >
         {akahu && <AkahuSyncButton />}
         <AccountDialog trigger={addButton} />
@@ -131,7 +131,7 @@ export default async function AccountsPage() {
                   <TableHead className="text-right">Transactions</TableHead>
                   <TableHead>Latest</TableHead>
                   <TableHead>Whose</TableHead>
-                  <TableHead title="Annual rate. Lets Cas weigh paying down debt against saving.">Interest /yr</TableHead>
+                  <TableHead title="Annual rate. Lets Claude weigh paying down debt against saving.">Interest /yr</TableHead>
                   <TableHead className="text-right">Balance</TableHead>
                   <TableHead className="pr-4" />
                 </TableRow>

@@ -17,28 +17,28 @@ import {
   setTransactionCategory,
   syncAkahu,
   unlinkOneOffTransaction,
-  updateCas,
+  takeInCorrectionsNow,
   type ActionResult,
 } from "@/app/actions"
 import { getAkahuOverview, type AkahuOverview } from "@/lib/akahu"
 import { budgetPeriod, freshCategories } from "@/lib/budget-percent"
 import { monthOf, trackBudgets, weekOf, type Range } from "@/lib/budget-tracking"
-import { tool, isoDate, type CasTool } from "@/lib/cas/tool"
-import { getCorrections } from "@/lib/cas-queue"
+import { tool, isoDate, type Tool } from "@/lib/tools/tool"
+import { getCorrections } from "@/lib/corrections"
 import { loadDataHealth } from "@/lib/data-health"
 import { COLUMNS, getDb, getUserId, must } from "@/lib/db"
 import {
   ASSET_KINDS,
   BUDGET_PERIODS,
-  NOTE_KINDS,
   ONE_OFF_FREQUENCIES,
   ONE_OFF_OUT_MODES,
-  type CasNote,
+  type Note,
   type OneOff,
 } from "@/lib/db/schema"
-import { makePlan } from "@/lib/cas/plan"
-import { currentShortTerm, refreshShortTerm, setShortTerm } from "@/lib/cas/short-term"
-import { resolveMember } from "@/lib/planning/data"
+import { currentShortTerm, setShortTerm } from "@/lib/planning/short-term"
+import { getMembers, resolveMember } from "@/lib/planning/data"
+import { closeByRef, listMessages } from "@/lib/household/messages"
+import { HOUSEHOLD_TOOLS } from "@/lib/tools/household"
 import { logChange } from "@/lib/planning/plan-edit"
 import { PLANNING_TOOLS, SHORT_TERM_LINE, toLine } from "@/lib/planning/tools"
 import { expectedFrom } from "@/lib/income"
@@ -75,12 +75,10 @@ import {
 } from "@/lib/queries"
 import { todayLocal } from "@/supabase/functions/_shared/akahu"
 
-export type { CasTool }
+export type { Tool }
 
-// Every tool over your finances, defined once. Cascadale's MCP server (lib/mcp.ts) offers the
-// read and action tools to clients such as claude.ai; the Cas agent (lib/cas/agent.ts)
-// gets the read and memory tools, so it never changes your finances itself: changes go
-// through the MCP client, which asks you first.
+// Every tool over your finances, defined once. Cascadale's MCP server (lib/mcp.ts) offers them
+// to Claude (claude.ai, the Claude app), which asks the member before any that changes data.
 
 const yearMonth = z.string().regex(/^\d{4}-\d{2}$/, "Use yyyy-MM")
 const month = yearMonth
@@ -145,12 +143,12 @@ async function syncStatus(overview?: AkahuOverview) {
 
 async function notes(includeResolved = false) {
   let query = (await getDb())
-    .from("cas_notes")
-    .select(COLUMNS.casNotes)
+    .from("notes")
+    .select(COLUMNS.notes)
     .order("id", { ascending: false })
     .limit(100)
   if (!includeResolved) query = query.is("resolved_at", null)
-  return must<CasNote[]>(query)
+  return must<Note[]>(query)
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100
@@ -272,20 +270,20 @@ async function budgetProgress() {
   }
 }
 
-export const TOOLS: CasTool[] = [
+export const TOOLS: Tool[] = [
   tool({
     name: "get_briefing",
     title: "Briefing",
     access: "read",
     description:
-      "Start here. Everything happening right now in one call: bank feed health, this month's money in and out so far, the regular pays still due before the month ends (thisMonth.incomeStillDue, each due, late or missed; incomeByMonthEnd is what's in so far plus the due and late ones), projected monthly income, each budget against its own period (this week for a weekly one, this month for a monthly one), the one-off payments still to pay, what needs categorizing, Cas's open notes and to-dos, homeMonth (the household's month exactly as Home shows it: in so far and expected by month end, out so far, planned and projected, the net, and left to spend), and corrections (transactions the household moved on Home: those waiting for Cas and those recently taken in). thisMonth is the whole household (the Family view); thisMonth.yours is only the accounts marked as yours (the My view), and you names who's asking. Includes data_health: check it before relying on the numbers.",
+      "Start here. Everything happening right now in one call: bank feed health, this month's money in and out so far, the regular pays still due before the month ends (thisMonth.incomeStillDue, each due, late or missed; incomeByMonthEnd is what's in so far plus the due and late ones), projected monthly income, each budget against its own period (this week for a weekly one, this month for a monthly one), the one-off payments still to pay, what needs categorizing, the open items (to-dos and observations), messages from the partner waiting on you (messagesForYou), homeMonth (the household's month exactly as Home shows it: in so far and expected by month end, out so far, planned and projected, the net, and left to spend), and corrections (transactions the household moved on Home: those waiting to be taken in and those recently taken in). thisMonth is the whole household (the Family view); thisMonth.yours is only the accounts marked as yours (the My view), and you names who's asking. Includes data_health: check it before relying on the numbers.",
     run: async () => {
       const overview = await getAkahuOverview().catch(
         (err: Error): AkahuOverview => ({ connected: true, error: err.message, accounts: [] })
       )
       const thisMonth = todayLocal().slice(0, 7)
       const people = await household()
-      const [sync, cashflow, yours, budgets, oneOffs, categorization, merchants, lowRules, open, health, inputs] =
+      const [sync, cashflow, yours, budgets, oneOffs, categorization, merchants, lowRules, open, health, inputs, messages] =
         await Promise.all([
           syncStatus(overview).catch((err: Error) => ({ error: err.message })),
           getMonthCashflow(thisMonth),
@@ -298,6 +296,7 @@ export const TOOLS: CasTool[] = [
           notes(),
           loadDataHealth(overview),
           loadPlanInputs(),
+          listMessages().catch(() => ({ toYou: [], fromYou: [] })),
         ])
       const [corrections, home] = await Promise.all([
         getCorrections(),
@@ -351,7 +350,8 @@ export const TOOLS: CasTool[] = [
           topUncategorizedMerchants: merchants.slice(0, 10),
           lowConfidenceRules: lowRules.length,
         },
-        openNotes: open,
+        openItems: open,
+        messagesForYou: messages.toYou.map((m) => ({ id: m.id, from: m.from, kind: m.kind, title: m.title, dueDate: m.dueDate })),
         data_health: health,
       }
     },
@@ -424,7 +424,7 @@ export const TOOLS: CasTool[] = [
     title: "Inbox",
     access: "read",
     description:
-      "What Home's inbox shows the household right now, most urgent first: the messages Cas sent on its own (source nudge: a pay landed and what to move, the Monday check-in), the plan's open to-do actions (source plan) and Cas's open to-dos (source cas). Each has a key, title, detail and due date.",
+      "What Home's inbox shows the household right now, most urgent first: the messages Cascadale sent on its own (source nudge: a pay landed and it's time for a check-in, the Monday check-in), messages from the other member waiting on the signed-in person (source partner), the plan's open to-do actions (source plan) and the open items (source note: to-dos and observations). Each has a key, title, detail and due date.",
     run: () => getInbox(),
   }),
 
@@ -557,7 +557,7 @@ export const TOOLS: CasTool[] = [
     title: "Plan",
     access: "read",
     description:
-      "The household's plan, as the Plan page shows it: where each pay goes (allocations, each with an id, purpose, amount per week, fortnight, month or once, fromMemberId and fromAccountId it leaves, accountId it goes into, startDate, endDate, target, notes and matchKeys) and the to-do actions (doneAt set when ticked off). verdict and verdictNote are set on plans Cas made whole, null on one kept item by item. Also today's figures it stands on: projected income, bills and budgets, one-off needs, what's left over, and budgets set well below how a category runs. today.figures are monthly: income (projected), committed (each category's budget, else its projection), projectedSpend (what spending runs at), oneOffs (the one-offs' monthly need), leftOver (income − committed − oneOffs) and leftOverAsProjected (the same with spending as it runs). today.categories has each budget's period and percent of income; today.oneOffs has each one-off payment's figures (see one_off_payments for what they mean). today.paysDue lists the regular pays still due this month. plan is null before there's one. Change it with upsert_plan_item and remove_plan_item (pending changes a member approves); check it with plan_vs_actual.",
+      "The household's plan, as the Plan page shows it: where each pay goes (allocations, each with an id, purpose, amount per week, fortnight, month or once, fromMemberId and fromAccountId it leaves, accountId it goes into, startDate, endDate, target, notes and matchKeys) and the to-do actions (doneAt set when ticked off). verdict and verdictNote are set only on a legacy plan the retired advisor agent made whole. Also today's figures it stands on: projected income, bills and budgets, one-off needs, what's left over, and budgets set well below how a category runs. today.figures are monthly: income (projected), committed (each category's budget, else its projection), projectedSpend (what spending runs at), oneOffs (the one-offs' monthly need), leftOver (income − committed − oneOffs) and leftOverAsProjected (the same with spending as it runs). today.categories has each budget's period and percent of income; today.oneOffs has each one-off payment's figures (see one_off_payments for what they mean). today.paysDue lists the regular pays still due this month. plan is null before there's one. Change it with upsert_plan_item and remove_plan_item (pending changes a member approves); check it with plan_vs_actual.",
     run: async () => {
       const [current, inputs] = await Promise.all([getCurrentPlan(), loadPlanInputs()])
       return {
@@ -578,20 +578,21 @@ export const TOOLS: CasTool[] = [
   }),
 
   tool({
-    name: "get_short_term",
-    title: "This pay's moves",
+    name: "get_allocation",
+    title: "This pay's allocation",
     access: "read",
     description:
-      "A member's short-term allocation (the signed-in person's by default): the transfers for their pay this pay cycle (payday to the next), on top of the plan (the long-term allocation). lines: one with a planItemId overrides that plan move's amount for this pay (0 skips it); one without is a move the plan doesn't name, to a household account (toAccountId) or out of the household (match, the merchant key its transactions carry). by is claude (set through these tools), you (in the app) or cas (the old agent). moves is every move from their pay this cycle as Home shows it: the plan's (id is the plan item) and their own lines (negative id), each with planned this pay, byNow, done so far and status, and note (the line's reason). otherMoves are transfers out that nothing covers. accounts lists the ids to use. stale is true when a sync has brought in a pay or a move since the lines were last set: look again (cycle_position, preview_short_term) and set_short_term.",
+      "A member's allocation for this pay (the signed-in person's by default): the plan's moves for their pay this pay cycle (payday to the next), plus this pay's own lines on top. lines: one with a planItemId sets that plan move's amount for this pay only (0 skips it); one without is a move the plan doesn't name, to a household account (toAccountId) or out of the household (match, the merchant key its transactions carry). by is claude (agreed through these tools), you (in the app) or legacy (the retired advisor agent). agreedBy and agreedAt say who agreed it and when; null means nothing's agreed yet, so the plan's moves apply. moves is every move from their pay this cycle as Home shows it: the plan's (id is the plan item) and the lines of its own (negative id), each with planned this pay, byNow, done so far and status, and note (the line's reason). otherMoves are transfers out that nothing covers. accounts lists the ids to use. stale is true when a sync has brought in a pay or a move since it was agreed: look again (get_checkin, preview_allocation) and agree_allocation.",
     input: {
       memberId: z.string().trim().min(1).optional().describe("The household member, by id or name; defaults to the signed-in person"),
     },
     run: async ({ memberId }) => {
       const member = await resolveMember(memberId)
       const current = await currentShortTerm(member.id)
-      if (!current) return { member: member.name, shortTerm: null, reason: "No plan yet, or no accounts are marked as theirs." }
+      if (!current) return { member: member.name, allocation: null, reason: "No plan yet, or no accounts are marked as theirs." }
       const { basis, saved, allocation, stale } = current
       const mine = new Set(basis.args.mine)
+      const { members } = await getMembers()
       return {
         member: member.name,
         memberId: member.id,
@@ -599,6 +600,8 @@ export const TOOLS: CasTool[] = [
         pay: allocation.pay,
         summary: saved?.summary ?? null,
         madeBy: saved?.madeBy ?? null,
+        agreedBy: saved?.agreedBy ? (members.find((m) => m.id === saved.agreedBy)?.name ?? null) : null,
+        agreedAt: saved?.agreedAt ?? null,
         updatedAt: saved?.updatedAt ?? null,
         stale,
         lines: saved?.lines ?? [],
@@ -611,46 +614,33 @@ export const TOOLS: CasTool[] = [
   }),
 
   tool({
-    name: "redo_short_term",
-    title: "Have Cas redo this pay's moves",
-    access: "action",
-    requiresCas: true,
-    description:
-      "Have Cas work out this pay's transfers again now, replacing its short-term allocation (lines the person set are kept unless overtaken). Pass instruction with what they want changed, in their words, e.g. 'the $200 on the 25th was a loan to my brother, not paydown'; for something that should hold beyond this pay, also save_note it as a decision. Takes up to a minute and uses the Anthropic API key saved in Settings.",
-    input: {
-      instruction: z.string().trim().max(2000).optional().describe("What they want Cas to take into account, in their words"),
-    },
-    run: async ({ instruction }) => {
-      const out = await refreshShortTerm({ force: true, instruction: instruction ?? null })
-      if (!out) throw new Error("Cas can't allocate this pay: there's no plan, no accounts marked as yours, or no Anthropic API key in Settings.")
-      return out.shortTerm
-    },
-  }),
-
-  tool({
-    name: "set_short_term",
-    title: "Set this pay's moves",
+    name: "agree_allocation",
+    title: "Agree this pay's allocation",
     access: "action",
     description:
-      "CHANGES REAL DATA (confirm with the user first). Set the transfers for a member's pay this pay cycle (the signed-in person's by default), replacing the whole list: pass every line to keep (from get_short_term). A line with planItemId overrides that plan move's amount for this pay (0 skips it); a free line is a move the plan doesn't name: toAccountId for a household account, or for money leaving the household toAccountId null and match (the merchant key from get_short_term's movesSoFar). fromAccountId must be one of theirs. Each line needs its reason, and the change a reason too; it's logged, and clears stale. Try lines first with preview_short_term.",
+      "CHANGES REAL DATA (confirm with the user first). Save the signed-in member's allocation for this pay once they've agreed it in this conversation: the plan's moves with this pay's own lines on top, replacing the lines there were (pass every line to keep, from get_allocation, or none to follow the plan as it is). A line with planItemId sets that plan move's amount for this pay (0 skips it); a free line is a move the plan doesn't name: toAccountId for a household account, or for money leaving the household toAccountId null and match (the merchant key from get_allocation's movesSoFar). fromAccountId must be one of theirs. Each line needs its reason; summary is the check-in's read of this pay in a sentence; reason is why, in their words. It's saved against this pay with who agreed it and when, and the plan as it stood, for the history (get_allocation_history); it's logged, and clears stale. Only for the signed-in member: the other member agrees their own (send_partner_message, kind allocation). Try lines first with preview_allocation. Nothing about the plan changes: when a line keeps departing from the plan, propose the plan change.",
     input: {
-      memberId: z.string().trim().min(1).optional().describe("The household member, by id or name; defaults to the signed-in person"),
-      lines: z.array(z.object(SHORT_TERM_LINE)).describe("Every line for this pay"),
-      summary: z.string().trim().max(400).optional().describe("A new one-line summary of this pay; omit to keep the current one"),
-      reason: z.string().trim().min(1, "Give a reason").max(500).describe("Why the lines change, in their words where they gave one"),
+      memberId: z.string().trim().min(1).optional().describe("The member agreeing: the signed-in person (the default)"),
+      lines: z.array(z.object(SHORT_TERM_LINE)).describe("Every line of this pay's own"),
+      summary: z.string().trim().max(400).optional().describe("A one-line summary of this pay; omit to keep the current one"),
+      reason: z.string().trim().min(1, "Give a reason").max(500).describe("Why, in their words where they gave one"),
     },
     run: async ({ memberId, lines, summary, reason }) => {
-      const member = await resolveMember(memberId)
-      const { before, shortTerm } = await setShortTerm(lines.map(toLine), summary, { memberId: member.id, by: "claude" })
-      const asked = await resolveMember()
+      const [member, you] = await Promise.all([resolveMember(memberId), resolveMember()])
+      if (member.id !== you.id) {
+        throw new Error(`Only ${member.name} can agree ${member.name}'s allocation, in their own session. Send them a partner message (kind allocation) instead.`)
+      }
+      const { before, shortTerm } = await setShortTerm(lines.map(toLine), summary, { memberId: member.id, by: "claude", agreedBy: you.id })
       await logChange({
         entity: "short_term",
         entityId: shortTerm.id,
         action: "set",
-        who: { askedBy: asked.id, madeBy: "claude", reason },
+        who: { askedBy: you.id, madeBy: "claude", reason },
         before: before ? { lines: before.lines, summary: before.summary } : null,
         after: { lines: shortTerm.lines, summary: shortTerm.summary },
       })
+      // a message asking them to set it has done its job
+      await closeByRef("allocation", shortTerm.cycleStart, "done", you.id).catch(() => {})
       return { member: member.name, ...shortTerm, stale: false }
     },
   }),
@@ -668,69 +658,61 @@ export const TOOLS: CasTool[] = [
     title: "Corrections",
     access: "read",
     description:
-      "The transactions the household moved by hand on Home (to another category, or to count towards a one-off payment), most recent first. waiting are still queued for Cas; recentlyTakenIn are the last 30 days' that Cas has taken in, each with its outcome. A move with rememberForMerchant becomes the merchant's rule when taken in; the rest are one-time exceptions. They tell you how the household sees its spending: weigh them before recategorizing that merchant or judging its category.",
+      "The transactions the household moved by hand on Home (to another category, or to count towards a one-off payment), most recent first. waiting are still queued to be taken in (take_in_corrections, or the morning sync); recentlyTakenIn are the last 30 days' taken in, each with its outcome. A move with rememberForMerchant becomes the merchant's rule when taken in; the rest are one-time exceptions. They tell you how the household sees its spending: weigh them before recategorizing that merchant or judging its category.",
     run: () => getCorrections(),
   }),
 
-  // ── Notes: what Claude and the household remember ──
+  // ── Open items: to-dos and observations ──
 
   tool({
-    name: "read_notes",
-    title: "Notes",
+    name: "get_notes",
+    title: "Open items",
     access: "memory",
     description:
-      "The household's notes: observations, decisions and preferences, and open to-dos. A decision with subject and payerMemberId (or worded \"<name> pays <subject>\") is a standing rule about who pays for what, which plan items are checked against. Open ones only unless includeResolved.",
+      "The household's open items, one list: to-dos (with a due date when they have one) and observations worth following up, newest first. Each has who raised it (addedBy; null for the app's own, such as a sync's to-do to categorize a merchant). Open ones only unless includeResolved; resolved ones marked legacy are history from the retired advisor agent. Lasting things (standing rules, goals, preferences, profiles) are in get_context, not here.",
     input: { includeResolved: z.boolean().optional() },
     run: ({ includeResolved }) => notes(includeResolved),
   }),
 
   tool({
     name: "save_note",
-    title: "Save a note",
+    title: "Save an open item",
     access: "memory",
     description:
-      "Remember something for later conversations: an observation worth tracking, a decision or preference the household stated, or a to-do (with a due date if it has one). Write a to-do as one short line, action — why — how. One fact per note; don't save what the data already shows. For a decision about who pays for something, give subject (e.g. \"school fees\") and payerMemberId: it becomes a standing rule the plan is checked against. Pass noteId to change an existing note instead.",
+      "Add an open item, or change one (noteId): a to-do (with a due date if it has one) or an observation worth following up. Write a to-do as one short line, action — why — how. One thing per item; don't save what the data already shows. Something lasting (a standing rule, a goal, a preference, how someone likes things done) belongs in the household context instead: save_context_entry.",
     input: {
-      noteId: z.number().int().positive().optional().describe("The note to change; omit to add one"),
-      kind: z.enum(NOTE_KINDS),
+      noteId: z.number().int().positive().optional().describe("The item to change; omit to add one"),
+      kind: z.enum(["todo", "observation"]),
       content: z.string().trim().min(1).max(1000),
       dueDate: isoDate.optional(),
-      subject: z.string().trim().min(2).max(80).optional().describe("For a decision about who pays: what it's about"),
-      payerMemberId: z.string().trim().min(1).optional().describe("For a decision about who pays: the member who pays, by id or name"),
     },
-    run: async ({ noteId, kind, content, dueDate, subject, payerMemberId }) => {
-      const payer = payerMemberId ? (await resolveMember(payerMemberId)).id : null
-      const row = {
-        kind,
-        content,
-        due_date: dueDate ?? null,
-        ...((subject || payer) && { subject: subject ?? null, payer_member_id: payer }),
-      }
+    run: async ({ noteId, kind, content, dueDate }) => {
+      const row = { kind, content, due_date: dueDate ?? null }
       const db = await getDb()
       if (noteId) {
-        const [note] = await must<CasNote[]>(db.from("cas_notes").update(row).eq("id", noteId).select(COLUMNS.casNotes))
-        if (!note) throw new Error("Note not found")
+        const [note] = await must<Note[]>(db.from("notes").update(row).eq("id", noteId).select(COLUMNS.notes))
+        if (!note) throw new Error("Open item not found")
         return note
       }
-      return must<CasNote>(db.from("cas_notes").insert(row).select(COLUMNS.casNotes).single())
+      return must<Note>(db.from("notes").insert(row).select(COLUMNS.notes).single())
     },
   }),
 
   tool({
     name: "resolve_note",
-    title: "Resolve a note",
+    title: "Close an open item",
     access: "memory",
-    description: "Mark a to-do done, or a note as no longer true, with a short reason. It's kept as history.",
+    description: "Mark a to-do done, or an observation as no longer true, with a short reason. It's kept as history.",
     input: { noteId: z.number().int().positive(), resolution: z.string().trim().min(1).max(500) },
     run: async ({ noteId, resolution }) => {
-      const [note] = await must<CasNote[]>(
+      const [note] = await must<Note[]>(
         (await getDb())
-          .from("cas_notes")
+          .from("notes")
           .update({ resolved_at: new Date().toISOString(), resolution })
           .eq("id", noteId)
-          .select(COLUMNS.casNotes)
+          .select(COLUMNS.notes)
       )
-      if (!note) throw new Error("Note not found")
+      if (!note) throw new Error("Open item not found")
       return note
     },
   }),
@@ -742,7 +724,7 @@ export const TOOLS: CasTool[] = [
     title: "Sync bank feeds now",
     access: "action",
     description:
-      "Pull new transactions from Akahu into every linked account now (it also runs hourly) and categorize them with your rules (AI only while Cas is switched on). Returns how many were added and categorized. A sync that brings in a pay or a move marks that member's short-term allocation stale.",
+      "Pull new transactions from Akahu into every linked account now (it also runs hourly) and categorize them with your rules. Returns how many were added and categorized. A sync that brings in a pay or a move marks that member's short-term allocation stale.",
     run: () => act(syncAkahu()),
   }),
 
@@ -784,13 +766,12 @@ export const TOOLS: CasTool[] = [
   }),
 
   tool({
-    name: "update_cas",
+    name: "take_in_corrections",
     title: "Take in the corrections",
     access: "action",
-    requiresCas: true,
     description:
-      "Take in every correction waiting in the queue now, rather than with the morning run: moves marked rememberForMerchant become merchant rules (moving that merchant's other auto-categorized and uncategorized transactions with them); the rest are recorded as one-time exceptions. Returns how many were processed, rules set and transactions recategorized.",
-    run: () => act(updateCas()),
+      "Take in every correction the household made on Home now, rather than with the morning sync: moves marked rememberForMerchant become merchant rules (moving that merchant's other auto-categorized and uncategorized transactions with them); the rest are recorded as one-time exceptions. Returns how many were processed, rules set and transactions recategorized. Read get_corrections first and weigh them: they're the household's word on how they see their spending.",
+    run: () => act(takeInCorrectionsNow()),
   }),
 
   tool({
@@ -808,7 +789,7 @@ export const TOOLS: CasTool[] = [
     title: "Set an account's interest rate",
     access: "action",
     description:
-      "Save the annual interest rate (percent, e.g. 8.95) on an account: what a loan, overdraft or card costs, or what savings earn. Null clears it. Cas and the plan use it to weigh paying down debt against saving.",
+      "Save the annual interest rate (percent, e.g. 8.95) on an account: what a loan, overdraft or card costs, or what savings earn. Null clears it. The plan uses it to weigh paying down debt against saving.",
     input: {
       accountId: z.number().int().positive(),
       ratePercent: z.number().min(0).max(100).nullable(),
@@ -821,7 +802,7 @@ export const TOOLS: CasTool[] = [
     title: "Auto-categorize",
     access: "action",
     description:
-      "Categorize every uncategorized transaction with your rules (and, only while Cas is switched on, AI for the rest). What's left is in get_review_queue to categorize with categorize_merchant.",
+      "Categorize every uncategorized transaction with your rules. What's left is in get_review_queue to categorize with categorize_merchant.",
     run: () => act(runAutoCategorize()),
   }),
 
@@ -895,23 +876,6 @@ export const TOOLS: CasTool[] = [
     description: "Delete an asset by its assetId from get_net_worth, taking its value out of net worth.",
     input: { assetId: z.number().int().positive() },
     run: ({ assetId }) => act(deleteAsset(assetId)),
-  }),
-
-  tool({
-    name: "make_plan",
-    title: "Have Cas make the plan",
-    access: "action",
-    requiresCas: true,
-    description:
-      "Have Cas make a new plan from today's income, budgets, bills and one-off payments and the goals given, replacing the current one on the Plan page (the old one is kept as history). Pass the goals in their words, with amounts and dates where they gave them; omit to keep the current plan's goals. Takes a minute or two and uses the Anthropic API key saved in Settings. Returns the verdict and the new plan.",
-    input: {
-      goals: z.string().trim().max(2000).optional().describe("What the plan should aim for; omit to keep the current goals"),
-    },
-    run: async ({ goals }) => {
-      const keep = goals === undefined ? ((await getCurrentPlan())?.plan.goals ?? null) : goals || null
-      const { planId, plan } = await makePlan(keep, "mcp")
-      return { planId, ...plan }
-    },
   }),
 
   tool({
@@ -1004,4 +968,5 @@ export const TOOLS: CasTool[] = [
   }),
 
   ...PLANNING_TOOLS,
+  ...HOUSEHOLD_TOOLS,
 ]

@@ -1,13 +1,13 @@
-// What Cas does with the corrections waiting for it (the cas_queue table): a move marked
+// What happens to the corrections made on Home (the corrections table): a move marked
 // `remember` becomes its merchant's rule, so later transactions follow it, and the latest
 // such move for a merchant wins; everything else stays a one-time exception. The app's
-// Update Cas (lib/cas-queue.ts) and the akahu-sync edge function's morning run
-// (akahu-sync/cas-queue.ts) both plan with this and apply the result.
+// Take them in now (lib/corrections.ts) and the akahu-sync edge function's morning run
+// (akahu-sync/corrections.ts) both plan with this and apply the result.
 //
 // Shared by the Next.js app and the akahu-sync edge function, so it imports nothing.
 
-/** The Cas morning run takes in the queue with the first bank sync from this hour. */
-export const CAS_QUEUE_HOUR = 6
+/** The morning run takes in the queue with the first bank sync from this hour. */
+export const CORRECTIONS_HOUR = 6
 
 export type QueuedMove = {
   id: number
@@ -21,7 +21,7 @@ export type QueuedMove = {
 export type QueueDigest = {
   /** the merchant rules to set */
   rules: { merchantKey: string; categoryId: number }[]
-  /** what Cas did with each queued move, in a line */
+  /** what was done with each queued move, in a line */
   outcomes: { id: number; outcome: string }[]
 }
 

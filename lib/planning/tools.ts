@@ -2,7 +2,7 @@ import "server-only"
 
 import { z } from "zod"
 
-import { CHANGES_DATA, isoDate, tool, type CasTool } from "@/lib/cas/tool"
+import { CHANGES_DATA, isoDate, tool, type Tool } from "@/lib/tools/tool"
 import { getDb, must } from "@/lib/db"
 import { buildSystemGuide, saveGuideText } from "@/lib/planning/guide"
 import {
@@ -74,7 +74,7 @@ export function toLine(l: {
   return { ...l, match: l.match ?? null, dueDate: l.dueDate ?? null }
 }
 
-export const PLANNING_TOOLS: CasTool[] = [
+export const PLANNING_TOOLS: Tool[] = [
   // ── Context ──
   tool({
     name: "get_system_guide",
@@ -336,14 +336,14 @@ export const PLANNING_TOOLS: CasTool[] = [
 
   // ── This pay ──
   tool({
-    name: "preview_short_term",
-    title: "Preview this pay's moves",
+    name: "preview_allocation",
+    title: "Preview this pay's allocation",
     access: "read",
     description:
-      "Try a member's short-term lines without saving them: the pay account's balance after the bills and moves still to come (leftInPayAccount), and any bill or move it would leave uncovered, against the lines as they are now. Lines are as set_short_term takes them.",
+      "Try lines for a member's allocation for this pay without saving them: the pay account's balance after the bills and moves still to come (leftInPayAccount), and any bill or move it would leave uncovered, against the allocation as it is now. Lines are as agree_allocation takes them.",
     input: {
       memberId,
-      lines: z.array(z.object(SHORT_TERM_LINE)).describe("Every line for this pay, as set_short_term would save them"),
+      lines: z.array(z.object(SHORT_TERM_LINE)).describe("Every line of this pay's own, as agree_allocation would save them"),
     },
     run: async ({ memberId: id, lines }) => {
       const [now, next] = await Promise.all([loadMemberPosition(id), loadMemberPosition(id, { lines: lines.map(toLine) })])

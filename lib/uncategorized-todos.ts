@@ -14,7 +14,7 @@ import {
 const DISMISSED_DAYS = 90
 
 /**
- * Bring Cas's to-dos for uncategorized synced transactions up to date (the akahu-sync
+ * Bring the to-dos for uncategorized synced transactions up to date (the akahu-sync
  * edge function does the same after each sync): one per merchant, resolved once it's
  * categorized. Returns how many it added.
  */
@@ -37,7 +37,7 @@ export async function syncUncategorizedTodos(db?: Db) {
     ),
     must<(RefNote & { resolvedAt: string | null })[]>(
       db
-        .from("cas_notes")
+        .from("notes")
         .select("id, ref, content, resolvedAt:resolved_at")
         .like("ref", `${UNCATEGORIZED_REF}%`)
         .or(
@@ -62,16 +62,16 @@ export async function syncUncategorizedTodos(db?: Db) {
   )
   if (changes.insert.length > 0) {
     await must(
-      db.from("cas_notes").insert(changes.insert.map((t) => ({ kind: "todo", ...t })))
+      db.from("notes").insert(changes.insert.map((t) => ({ kind: "todo", ...t })))
     )
   }
   for (const u of changes.update) {
-    await must(db.from("cas_notes").update({ content: u.content }).eq("id", u.id))
+    await must(db.from("notes").update({ content: u.content }).eq("id", u.id))
   }
   if (changes.resolve.length > 0) {
     await must(
       db
-        .from("cas_notes")
+        .from("notes")
         .update({ resolved_at: new Date().toISOString(), resolution: "No longer uncategorised" })
         .in("id", changes.resolve)
     )

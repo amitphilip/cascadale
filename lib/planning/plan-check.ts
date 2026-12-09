@@ -1,7 +1,7 @@
 // Checking the plan against what really happens. Pure, so the tools and the tests agree.
 //
-// - Standing rules: decision notes about who pays for something ("Mary pays the school
-//   fees"), from the note's subject and payer when it has them, else read from its words.
+// - Standing rules: the household context's entries about who pays for something ("Mary pays
+//   the school fees"), from the entry's subject and payer when it has them, else its words.
 // - payerConflicts: a plan item about that subject paid by someone else breaks the rule.
 // - planVsActual: each plan item against the recurring payments that pay it, who really
 //   pays them, and the recurring payments no plan item covers.
@@ -27,7 +27,7 @@ export type DecisionNote = {
 }
 
 /** A standing rule: this member pays for this. */
-export type PayerRule = { noteId: number; subject: string; payerId: string; payer: string; content: string }
+export type PayerRule = { ruleId: number; subject: string; payerId: string; payer: string; content: string }
 
 /** Lowercase words with a plural "s" dropped, so "school fee" and "School Fees" agree. */
 export function stems(text: string) {
@@ -47,7 +47,7 @@ export function mentions(text: string, subject: string) {
 }
 
 /**
- * The payer rules among the decision notes. A note with subject and payer set says so
+ * The payer rules among the standing rules. One with subject and payer set says so
  * itself; otherwise its words are read for "<member> pays (for) (the) <subject>".
  */
 export function payerRules(notes: DecisionNote[], members: Member[]): PayerRule[] {
@@ -56,7 +56,7 @@ export function payerRules(notes: DecisionNote[], members: Member[]): PayerRule[
   for (const n of notes) {
     if (n.kind !== "decision") continue
     if (n.subject && n.payerMemberId && byId.has(n.payerMemberId)) {
-      out.push({ noteId: n.id, subject: n.subject, payerId: n.payerMemberId, payer: byId.get(n.payerMemberId)!.name, content: n.content })
+      out.push({ ruleId: n.id, subject: n.subject, payerId: n.payerMemberId, payer: byId.get(n.payerMemberId)!.name, content: n.content })
       continue
     }
     for (const m of members) {
@@ -67,7 +67,7 @@ export function payerRules(notes: DecisionNote[], members: Member[]): PayerRule[
       )
       const match = n.content.match(re)
       if (match) {
-        out.push({ noteId: n.id, subject: match[1].trim().toLowerCase(), payerId: m.id, payer: m.name, content: n.content })
+        out.push({ ruleId: n.id, subject: match[1].trim().toLowerCase(), payerId: m.id, payer: m.name, content: n.content })
         break
       }
     }
@@ -100,7 +100,7 @@ export function payerOf(item: CheckedItem, holderOf: (accountId: number) => stri
 }
 
 export type PayerConflict = {
-  noteId: number
+  ruleId: number
   rule: string
   subject: string
   /** who the rule says pays */
@@ -121,7 +121,7 @@ export function payerConflicts(
   const text = [item.title, item.detail, item.notes].filter(Boolean).join(" ")
   return rules
     .filter((r) => r.payerId !== payer && mentions(text, r.subject))
-    .map((r) => ({ noteId: r.noteId, rule: r.content, subject: r.subject, payer: r.payer, plannedPayer: nameOf(payer) }))
+    .map((r) => ({ ruleId: r.ruleId, rule: r.content, subject: r.subject, payer: r.payer, plannedPayer: nameOf(payer) }))
 }
 
 /** Words too common in payment names to tie one to a plan item. */
@@ -244,7 +244,7 @@ export function planVsActual(input: {
         : []),
       ...(basis === "none" ? ["No recurring payment or spending found for it"] : []),
       ...(paidByOther ? [`The plan has ${input.nameOf(plannedPayerId)} paying, but it comes from ${actualPayers.join(" and ")}`] : []),
-      ...noteConflicts.map((c) => `The plan has ${c.plannedPayer} paying "${c.subject}", but a decision note says ${c.payer} pays it`),
+      ...noteConflicts.map((c) => `The plan has ${c.plannedPayer} paying "${c.subject}", but a standing rule says ${c.payer} pays it`),
     ]
     return {
       planItemId: i.id,

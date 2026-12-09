@@ -9,7 +9,7 @@ import { disablePush, enablePush, pushEnabled, pushSupported } from "@/lib/push-
 
 type State = "loading" | "unsupported" | "on" | "off"
 
-/** Turns Cas's push notifications on or off for this device. */
+/** Turns Cascadale's push notifications on or off for this device. */
 export function PushToggle() {
   const [state, setState] = useState<State>("loading")
   const [pending, startTransition] = useTransition()
@@ -53,13 +53,13 @@ export function PushToggle() {
             if (on) {
               await disablePush()
               setState("off")
-              toast.success("Cas messages turned off on this device")
+              toast.success("Notifications turned off on this device")
               return
             }
             const res = await enablePush()
             if (res.ok) {
               setState("on")
-              toast.success("Cas messages turned on")
+              toast.success("Notifications turned on")
             } else toast.error(res.error)
           })
         }

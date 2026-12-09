@@ -1,20 +1,19 @@
 import { z } from "zod"
 
 /**
- * - read: only reads; on Cascadale's MCP server and for the agent
- * - memory: reads or writes Cas's own notes; for the agent (the Cas MCP server
- *   shows them too)
- * - action: changes your data; only on Cascadale's MCP server, so you confirm each one
+ * - read: only reads
+ * - memory: the household's memory and messages (open items, context, partner messages, the
+ *   check-in's record): no confirmation needed, though anything about the other member waits
+ *   for them
+ * - action: changes your finances; Claude confirms each one with the member first
  */
 export type ToolAccess = "read" | "memory" | "action"
 
-export type CasTool = {
+export type Tool = {
   name: string
   title: string
   description: string
   access: ToolAccess
-  /** runs the Cas agent (the Anthropic API): offered only while CAS_ENABLED is on */
-  requiresCas?: boolean
   input: z.ZodRawShape
   run: (args: never) => Promise<unknown>
 }
@@ -24,10 +23,9 @@ export function tool<S extends z.ZodRawShape = Record<string, never>>(t: {
   title: string
   description: string
   access: ToolAccess
-  requiresCas?: boolean
   input?: S
   run: (args: z.infer<z.ZodObject<S>>) => Promise<unknown>
-}): CasTool {
+}): Tool {
   return { ...t, input: t.input ?? {} }
 }
 

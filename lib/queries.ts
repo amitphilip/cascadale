@@ -789,12 +789,12 @@ export async function getCategorySpendForBetween(start: string, end: string, acc
   }))
 }
 
-/** Cas's unresolved notes, newest first: observations, to-dos, decisions and preferences. */
-export async function getOpenCasNotes(limit = 20) {
-  return must<import("@/lib/db/schema").CasNote[]>(
+/** The open items, newest first: to-dos and observations (decisions and preferences are household context now). */
+export async function getOpenNotes(limit = 20) {
+  return must<import("@/lib/db/schema").Note[]>(
     (await db())
-      .from("cas_notes")
-      .select(COLUMNS.casNotes)
+      .from("notes")
+      .select(COLUMNS.notes)
       .is("resolved_at", null)
       .order("id", { ascending: false })
       .limit(limit)

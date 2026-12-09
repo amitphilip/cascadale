@@ -32,7 +32,6 @@ import {
   runAkahuSync,
   setAkahuIgnored,
 } from "@/lib/akahu"
-import { API_KEY_SETTING } from "@/lib/anthropic"
 import { categorizeInternalTransfers } from "@/lib/transfers"
 import { syncUncategorizedTodos } from "@/lib/uncategorized-todos"
 import {
@@ -49,8 +48,8 @@ import { HOME_VIEWS } from "@/lib/views"
 import { RECURRING_BASES } from "@/lib/recurring"
 import { percentAmount, projectedMonthlyIncome } from "@/lib/budget-percent"
 import { buildMatcher, merchantKey } from "@/lib/rules"
-import { processCasQueue } from "@/lib/cas-queue"
-import { merchantName } from "@/supabase/functions/_shared/cas-queue"
+import { takeInCorrections } from "@/lib/corrections"
+import { merchantName } from "@/supabase/functions/_shared/corrections"
 
 // Actions act as the signed-in user: the Supabase client carries their session, and row
 // level security limits every query to their rows. Signed out, they see and change nothing.
@@ -315,7 +314,7 @@ function manualCategory(categoryId: number | null) {
   }
 }
 
-/** Resolve or update Cas's sync to-dos for uncategorized merchants; best effort. */
+/** Resolve or update the sync's to-dos for uncategorized merchants; best effort. */
 async function refreshTodos(db: Db) {
   try {
     await syncUncategorizedTodos(db)
@@ -373,7 +372,7 @@ export type MoveTarget = { categoryId: number | null } | { oneOffId: number }
 
 /**
  * Move one transaction to another category, or to count towards a one-off payment, from
- * Home's budget tracking. It applies now; Cas takes it in later (Update Cas, or each
+ * Home's budget tracking. It applies now and is taken in later (Take them in now, or each
  * morning), and with `remember` makes it the merchant's rule then.
  */
 export async function moveTransaction(txId: number, to: MoveTarget, remember: boolean) {
@@ -418,18 +417,18 @@ export async function moveTransaction(txId: number, to: MoveTarget, remember: bo
       await must(db.from("transactions").update(manualCategory(target.categoryId)).eq("id", tx.id))
     }
 
-    // Queue it for Cas. A move still waiting for this transaction is replaced, keeping where
-    // it started; moving it back there leaves nothing to tell Cas.
+    // Queue it as a correction. A move still waiting for this transaction is replaced, keeping where
+    // it started; moving it back there leaves nothing to take in.
     const [waiting] = await must<{ fromCategoryId: number | null; fromOneOffId: number | null }[]>(
       db
-        .from("cas_queue")
+        .from("corrections")
         .select("fromCategoryId:from_category_id, fromOneOffId:from_one_off_id")
         .eq("transaction_id", tx.id)
         .is("processed_at", null)
     )
     const from = waiting ?? { fromCategoryId: tx.categoryId, fromOneOffId: fromOneOff }
     if (waiting) {
-      await must(db.from("cas_queue").delete().eq("transaction_id", tx.id).is("processed_at", null))
+      await must(db.from("corrections").delete().eq("transaction_id", tx.id).is("processed_at", null))
     }
     const toOneOff = "oneOffId" in target ? target.oneOffId : null
     const toCategory = "oneOffId" in target ? tx.categoryId : target.categoryId
@@ -437,7 +436,7 @@ export async function moveTransaction(txId: number, to: MoveTarget, remember: bo
     const key = merchantKey(tx.description)
     if (!backHome) {
       await must(
-        db.from("cas_queue").insert({
+        db.from("corrections").insert({
           transaction_id: tx.id,
           description: tx.description,
           merchant_key: key,
@@ -456,9 +455,9 @@ export async function moveTransaction(txId: number, to: MoveTarget, remember: bo
   })
 }
 
-/** Cas takes in the corrections waiting for it now, rather than tomorrow morning. */
-export async function updateCas() {
-  return run(() => processCasQueue())
+/** Take in the waiting corrections now, rather than tomorrow morning. */
+export async function takeInCorrectionsNow() {
+  return run(() => takeInCorrections())
 }
 
 export async function deleteTransaction(txId: number) {
@@ -759,22 +758,10 @@ export async function commitImport(input: {
       categorized,
     }
     if (result.inserted === 0) await deleteStored(input.storedName)
-    // Transfers between your accounts first, so the LLM doesn't read them as income or spending.
+    // Transfers between your accounts, so they aren't read as income or spending.
     const transfers = result.inserted > 0 ? await categorizeInternalTransfers(await getDb()) : null
 
-    // Rules already ran above; ask the LLM only about what's still left.
-    // Best effort: the import itself has succeeded either way.
-    let aiCategorized = 0
-    let aiError: string | null = null
-    if (result.inserted > result.categorized + (transfers?.categorized ?? 0)) {
-      try {
-        aiCategorized = (await autoCategorize()).byAi
-      } catch (err) {
-        aiError =
-          err instanceof Error ? err.message : "Auto-categorization failed"
-      }
-    }
-    return { ...result, transfersMatched: transfers?.categorized ?? 0, aiCategorized, aiError }
+    return { ...result, transfersMatched: transfers?.categorized ?? 0 }
   })
 }
 
@@ -883,24 +870,12 @@ export async function syncAkahu() {
     // The edge function pairs transfers too; this also covers accounts imported by hand.
     const transfers = await categorizeInternalTransfers(db)
 
-    // Best effort, as with statement imports: the sync has succeeded either way.
-    let aiCategorized = 0
-    let aiError: string | null = null
-    if (inserted > categorized + transfers.categorized) {
-      try {
-        aiCategorized = (await autoCategorize()).byAi
-      } catch (err) {
-        aiError = err instanceof Error ? err.message : "Auto-categorization failed"
-      }
-    }
-    // The edge function raised to-dos before AI ran; settle them on what's left.
+    // Settle the edge function's to-dos on what's left uncategorized.
     await refreshTodos(db)
     return {
       inserted,
       categorized,
       transfersMatched: transfers.categorized,
-      aiCategorized,
-      aiError,
       failedAccounts: failed.length,
       addedAccounts: created + matched,
     }
@@ -1094,34 +1069,6 @@ export async function saveSettings(form: FormData) {
       (await getDb())
         .from("settings")
         .upsert(Object.entries(data).map(([key, value]) => ({ key, value })))
-    )
-    return {}
-  })
-}
-
-const apiKeySchema = z.object({
-  apiKey: z
-    .string()
-    .trim()
-    .startsWith("sk-ant-", "That doesn't look like an Anthropic API key"),
-})
-
-export async function saveApiKey(form: FormData) {
-  return run(async () => {
-    const { apiKey } = apiKeySchema.parse(fields(form))
-    await must(
-      (await getDb())
-        .from("settings")
-        .upsert({ key: API_KEY_SETTING, value: apiKey })
-    )
-    return {}
-  })
-}
-
-export async function removeApiKey() {
-  return run(async () => {
-    await must(
-      (await getDb()).from("settings").delete().eq("key", API_KEY_SETTING)
     )
     return {}
   })

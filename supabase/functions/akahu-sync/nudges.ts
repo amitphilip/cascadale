@@ -1,6 +1,7 @@
-// Cas's proactive messages, run after each user's sync (see ../_shared/nudges.ts for what
-// they say). Each is saved once per event in cas_nudges (dedupe_key), shown in Home's inbox,
-// and pushed to every device in the household that turned Cas's messages on.
+// Cascadale's proactive messages, run after each user's sync (see ../_shared/nudges.ts for
+// what they say). Each is saved once per event in nudges (dedupe_key), shown in Home's inbox,
+// and pushed to every device in the household that turned notifications on. Open partner
+// messages are pushed to their recipient's devices here too.
 
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.118.0"
 
@@ -163,7 +164,7 @@ async function weeklyCheckIn(db: Db, userId: string, fmt: Awaited<ReturnType<typ
     ),
     must<{ id: number }[]>(
       db
-        .from("cas_notes")
+        .from("notes")
         .select("id")
         .eq("user_id", userId)
         .eq("kind", "todo")
@@ -213,7 +214,7 @@ export async function runNudges(db: Db, userId: string) {
   // insert only the ones not raised before
   const saved = await must<{ id: number; dedupe_key: string }[]>(
     db
-      .from("cas_nudges")
+      .from("nudges")
       .upsert(
         nudges.map((n) => ({ user_id: userId, kind: n.kind, title: n.title, body: n.body, dedupe_key: n.dedupeKey, due_date: n.dueDate })),
         { onConflict: "user_id,dedupe_key", ignoreDuplicates: true }
@@ -224,22 +225,71 @@ export async function runNudges(db: Db, userId: string) {
 
   const vapid = vapidKeys()
   if (vapid) {
-    const subs = await must<{ id: number; endpoint: string; p256dh: string; auth: string }[]>(
-      db.from("push_subscriptions").select("id, endpoint, p256dh, auth").eq("user_id", userId)
-    )
+    const subs = await subscriptions(db, userId)
     for (const s of saved) {
       const n = nudges.find((x) => x.dedupeKey === s.dedupe_key)!
-      for (const sub of subs) {
-        try {
-          const status = await sendPush(sub, { title: n.title, body: n.push, url: "/overview", tag: n.dedupeKey }, vapid)
-          if (status === 404 || status === 410) await must(db.from("push_subscriptions").delete().eq("id", sub.id))
-          else if (status >= 300) console.error("push", sub.id, status)
-        } catch (err) {
-          console.error("push", sub.id, err)
-        }
-      }
-      await must(db.from("cas_nudges").update({ pushed_at: new Date().toISOString() }).eq("id", s.id))
+      await pushAll(db, subs, { title: n.title, body: n.push, url: "/overview", tag: n.dedupeKey }, vapid)
+      await must(db.from("nudges").update({ pushed_at: new Date().toISOString() }).eq("id", s.id))
     }
   }
   return saved.length
+}
+
+type Sub = { id: number; member_id: string; endpoint: string; p256dh: string; auth: string }
+
+function subscriptions(db: Db, userId: string) {
+  return must<Sub[]>(db.from("push_subscriptions").select("id, member_id, endpoint, p256dh, auth").eq("user_id", userId))
+}
+
+async function pushAll(db: Db, subs: Sub[], message: { title: string; body: string; url: string; tag: string }, vapid: VapidKeys) {
+  for (const sub of subs) {
+    try {
+      const status = await sendPush(sub, message, vapid)
+      if (status === 404 || status === 410) await must(db.from("push_subscriptions").delete().eq("id", sub.id))
+      else if (status >= 300) console.error("push", sub.id, status)
+    } catch (err) {
+      console.error("push", sub.id, err)
+    }
+  }
+}
+
+/** Partner messages older than this are no longer pushed: they wait in the inbox. */
+const MESSAGE_PUSH_DAYS = 3
+
+/**
+ * Push each open partner message not pushed yet to its recipient's own devices, once. The
+ * recipient answers it in Home's inbox or their next check-in with Claude. Best effort:
+ * returns how many were pushed.
+ */
+export async function pushPartnerMessages(db: Db, userId: string) {
+  const vapid = vapidKeys()
+  if (!vapid) return 0
+  const since = new Date(Date.now() - MESSAGE_PUSH_DAYS * 86_400_000).toISOString()
+  const messages = await must<{ id: number; to_member_id: string; from_member_id: string; title: string; body: string | null }[]>(
+    db
+      .from("partner_messages")
+      .select("id, to_member_id, from_member_id, title, body")
+      .eq("user_id", userId)
+      .eq("status", "open")
+      .is("pushed_at", null)
+      .gte("created_at", since)
+      .order("id")
+  )
+  if (!messages.length) return 0
+  const [subs, members] = await Promise.all([
+    subscriptions(db, userId),
+    must<{ user_id: string; name: string | null }[]>(
+      db.from("user_prefs").select("user_id, name").in("user_id", [...new Set(messages.map((m) => m.from_member_id))])
+    ),
+  ])
+  const name = new Map(members.map((m) => [m.user_id, m.name?.trim() || null]))
+  for (const m of messages) {
+    const theirs = subs.filter((s) => s.member_id === m.to_member_id)
+    const from = name.get(m.from_member_id) ?? "Your partner"
+    const body = (m.body ?? "Open Cascadale to approve, reject or reply.").slice(0, 160)
+    if (theirs.length) await pushAll(db, theirs, { title: `${from}: ${m.title}`, body, url: "/overview", tag: `message:${m.id}` }, vapid)
+    // marked either way: one with no device to push to waits in the inbox
+    await must(db.from("partner_messages").update({ pushed_at: new Date().toISOString() }).eq("id", m.id))
+  }
+  return messages.length
 }

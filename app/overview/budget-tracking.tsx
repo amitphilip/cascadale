@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { ArrowsLeftRightIcon, CaretDownIcon, CheckCircleIcon, SparkleIcon } from "@phosphor-icons/react"
 
-import { moveTransaction, updateCas, type MoveTarget } from "@/app/actions"
+import { moveTransaction, takeInCorrectionsNow, type MoveTarget } from "@/app/actions"
 import { CategoryPicker, type CategoryOption } from "@/components/category-picker"
 import { Meter } from "@/components/meter"
 import { Button } from "@/components/ui/button"
@@ -24,7 +24,7 @@ import type { MonthFigures, TrackGroup, TrackRow } from "@/lib/month-figures"
 import { formatDate, formatMoney, type MoneyFormat } from "@/lib/format"
 import type { SpendTx } from "@/lib/queries"
 import { cn } from "@/lib/utils"
-import { merchantName } from "@/supabase/functions/_shared/cas-queue"
+import { merchantName } from "@/supabase/functions/_shared/corrections"
 import { merchantKey } from "@/lib/rules"
 
 const EYEBROW = "text-[0.6875rem] font-semibold tracking-[0.08em] text-muted-foreground uppercase"
@@ -49,7 +49,7 @@ export function BudgetTracking({
   categories: CategoryOption[]
   oneOffs: OneOffOption[]
   accounts: { id: number; name: string }[]
-  /** corrections still waiting for Cas */
+  /** corrections still waiting to be taken in */
   waiting: number
   fmt: MoneyFormat
 }) {
@@ -74,7 +74,7 @@ export function BudgetTracking({
         </p>
       )}
 
-      <CasQueue waiting={waiting} />
+      <Corrections waiting={waiting} />
 
       {GROUPS.map(({ group, title }) => {
         const rows = figures.rows.filter((r) => r.group === group)
@@ -112,14 +112,14 @@ export function BudgetTracking({
   )
 }
 
-/** How many changes are waiting for Cas, and taking them in now. */
-function CasQueue({ waiting }: { waiting: number }) {
+/** How many of your corrections are waiting to be taken in, and taking them in now. */
+function Corrections({ waiting }: { waiting: number }) {
   const { execute, pending } = useServerAction()
   if (waiting === 0) {
     return (
       <p className="flex items-center gap-2 text-xs text-muted-foreground">
         <CheckCircleIcon weight="fill" className="size-4 shrink-0 text-positive" aria-hidden />
-        Cas is up to date with your changes.
+        Your changes are all taken in.
       </p>
     )
   }
@@ -127,24 +127,24 @@ function CasQueue({ waiting }: { waiting: number }) {
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-primary/8 px-4 py-3">
       <p className="text-sm text-pretty">
         <span className="font-semibold">
-          {waiting} change{waiting === 1 ? "" : "s"} waiting for Cas.
+          {waiting} change{waiting === 1 ? "" : "s"} waiting to be taken in.
         </span>{" "}
-        <span className="text-muted-foreground">It takes them in each morning.</span>
+        <span className="text-muted-foreground">They go in each morning, and Claude reads them.</span>
       </p>
       <Button
         size="sm"
         disabled={pending}
         onClick={() =>
-          execute(() => updateCas(), {
+          execute(() => takeInCorrectionsNow(), {
             success: (r) =>
               r.rules > 0
-                ? `Cas took in ${r.processed} change${r.processed === 1 ? "" : "s"} and set ${r.rules} merchant rule${r.rules === 1 ? "" : "s"}${r.recategorized ? `, moving ${r.recategorized} more transactions` : ""}`
-                : `Cas took in ${r.processed} change${r.processed === 1 ? "" : "s"}`,
+                ? `Took in ${r.processed} change${r.processed === 1 ? "" : "s"} and set ${r.rules} merchant rule${r.rules === 1 ? "" : "s"}${r.recategorized ? `, moving ${r.recategorized} more transactions` : ""}`
+                : `Took in ${r.processed} change${r.processed === 1 ? "" : "s"}`,
           })
         }
       >
         <SparkleIcon data-icon="inline-start" />
-        {pending ? "Updating…" : "Update Cas now"}
+        {pending ? "Updating…" : "Take them in now"}
       </Button>
     </div>
   )
@@ -358,7 +358,7 @@ function MoveForm({
         if (!target || unchanged) return
         execute(() => moveTransaction(tx.id, target, mode === "category" && remember), {
           success: (r) =>
-            r.queued ? "Moved. Cas will take it in with its next update." : "Moved back where it was.",
+            r.queued ? "Moved. It goes in with the next update of your changes." : "Moved back where it was.",
           onSuccess: onDone,
         })
       }}
@@ -393,7 +393,7 @@ function MoveForm({
                 Do this for every {merchant}
               </FieldLabel>
               <FieldDescription>
-                Cas makes it the rule when it takes in your changes. Leave it off for a one-time move.
+                It becomes the rule when your changes are taken in. Leave it off for a one-time move.
               </FieldDescription>
             </div>
           </Field>

@@ -5,7 +5,7 @@ import { z } from "zod"
 import type { ActionResult } from "@/app/actions"
 import { getDb, must } from "@/lib/db"
 
-// This device's Web Push subscription, for Cas's messages (see lib/push-client.ts). The
+// This device's Web Push subscription, for Cascadale's messages (see lib/push-client.ts). The
 // akahu-sync edge function sends to every subscription in the household.
 
 const subscription = z.object({

@@ -1,5 +1,5 @@
 // The short-term allocation's pure parts: what a line is, the moves out of your accounts in
-// the pay cycle as Cas reads them, and the fingerprint that says when to look again.
+// the pay cycle, and the fingerprint that says when to look again.
 // The plan is the long-term allocation; these are this pay's transfers (see
 // supabase/migrations/20261126000000_short_term_allocations.sql).
 
@@ -23,8 +23,8 @@ export type ShortTermLine = {
   /** when it should have gone by; null for straight away */
   dueDate: string | null
   reason: string
-  /** cas: the old Cas agent decided it; claude: Claude set it through the MCP tools; you: set in the app */
-  by: "cas" | "claude" | "you"
+  /** claude: Claude set it through the MCP tools; you: set in the app; legacy: the retired advisor agent's */
+  by: "claude" | "you" | "legacy"
 }
 
 type Tx = {
@@ -84,7 +84,7 @@ export function cycleMoves(input: {
 
 /**
  * What the short-term allocation is worked out from: the cycle, the plan, and the pays and
- * moves in it. Spending isn't in it, so a coffee doesn't send Cas to look again.
+ * moves in it. Spending isn't in it, so a coffee doesn't mark the allocation stale.
  */
 export function shortTermFingerprint(input: {
   cycleStart: string

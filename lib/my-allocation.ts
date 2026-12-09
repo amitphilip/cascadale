@@ -16,7 +16,7 @@
 //   the category's regular bills that fall due in the cycle.
 // - Your spending: your pay less the moves and bills, against everything else spent from
 //   your accounts so far. Transfers out the plan doesn't name show as other moves.
-// - Cas's short-term allocation (lib/short-term.ts): this pay's transfers. A line tied to a
+// - The short-term allocation (lib/short-term.ts): this pay's own transfers. A line tied to a
 //   plan allocation sets its amount for this pay; one that isn't is a move of its own, done
 //   by the transfers from its account into its account (or, for money leaving the household,
 //   by its merchant). What neither takes is still an other move.
@@ -31,7 +31,7 @@ import type {
   PlanPurpose,
 } from "@/lib/db/schema"
 import type { ShortTermLine } from "@/lib/short-term"
-import { merchantName } from "@/supabase/functions/_shared/cas-queue"
+import { merchantName } from "@/supabase/functions/_shared/corrections"
 import { PAY_MIN } from "@/supabase/functions/_shared/nudges"
 import { merchantKey } from "@/supabase/functions/_shared/rules"
 import { pairTransfers } from "@/supabase/functions/_shared/transfers"
@@ -173,9 +173,9 @@ export type TrackedAllocation = {
   /** what has gone in the cycle; null when there's no way to tell (no account or category to match) */
   done: number | null
   status: AllocationStatus
-  /** Cas's word on it this pay, from the short-term allocation */
+  /** the reason for this pay's line about it, from the allocation agreed for this pay */
   note: string | null
-  /** a move of Cas's for this pay that the plan doesn't name */
+  /** a move for this pay that the plan doesn't name */
   extra: boolean
 }
 
@@ -228,7 +228,7 @@ export function myAllocation(input: {
   /** how often each account's main pay comes */
   payEvery: Map<number, PayEvery>
   accountName: Map<number, string>
-  /** Cas's transfers for this pay */
+  /** this pay's own transfers, from its agreed allocation */
   shortTerm?: ShortTermLine[]
 }): MyAllocation {
   const { today, txs, cycle } = input
@@ -460,7 +460,7 @@ export function myAllocation(input: {
     ]
   })
 
-  // Cas's moves for this pay that the plan doesn't name, after the plan's took their share
+  // this pay's moves that the plan doesn't name, after the plan's took their share
   const accountOf = new Map(pairs.map((p) => [p.outId, p.toAccountId]))
   lines.forEach((l, i) => {
     if (l.planItemId !== null || !mine.has(l.fromAccountId)) return

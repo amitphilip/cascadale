@@ -179,8 +179,8 @@ async function checkItem(item: ItemValues, override: boolean) {
   if (conflicts.length && !override) {
     throw new Error(
       conflicts
-        .map((c) => `This has ${c.plannedPayer} paying "${c.subject}", but decision note ${c.noteId} says ${c.payer} pays it: "${c.rule}"`)
-        .join("; ") + ". Fix the payer, or pass override: true if the household has changed its mind (and update the note)."
+        .map((c) => `This has ${c.plannedPayer} paying "${c.subject}", but standing rule ${c.ruleId} says ${c.payer} pays it: "${c.rule}"`)
+        .join("; ") + ". Fix the payer, or pass override: true if the household has changed its mind (and update the rule with save_context_entry)."
     )
   }
   const touchesJoint = [filled.fromAccountId, filled.toAccountId].some((id) => id !== null && byId.get(id)?.holderId === null)
@@ -435,7 +435,18 @@ export async function approveChange(id: number, memberId: string, madeBy: Change
     before: row.before,
     after,
   })
+  await settleMessages(id, "approved", m.id)
   return { approved: await describePending(decided), planItemId, incomeSourceId }
+}
+
+/** A decided change's messages to the partner have done their job. Best effort. */
+async function settleMessages(id: number, status: "approved" | "rejected", by: string) {
+  try {
+    const { closeByRef } = await import("@/lib/household/messages")
+    await closeByRef("pending_change", id, status, by)
+  } catch (err) {
+    console.error("partner messages", err)
+  }
 }
 
 /** Reject a pending change as the signed-in member. */
@@ -452,6 +463,7 @@ export async function rejectChange(id: number, memberId: string, reason: string,
       .single()
   )
   await logChange({ entity: "pending", entityId: id, action: "reject", who: { askedBy: m.id, madeBy, reason: why }, before: row.before, after: row.payload })
+  await settleMessages(id, "rejected", m.id)
   return { rejected: await describePending(decided) }
 }
 

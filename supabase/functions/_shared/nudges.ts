@@ -1,4 +1,4 @@
-// What Cas says without being asked, worked out from the data with no model call, so it's
+// What Cascadale says without being asked, worked out from the data with no model call, so it's
 // quick, free and never makes a number up:
 // - payday: a pay landed; here's what the plan moves out of that account this pay.
 // - weekly: Monday's check-in on budgets, unbudgeted spending and what's due soon.
@@ -68,8 +68,8 @@ export function paydayNudge(input: {
   if (fromHere.length === 0) {
     return {
       ...base,
-      body: `From ${payer}. The plan doesn't say yet what moves out of ${accountName} on payday. Ask Cas to redo the plan and the next pay will come with a list.`,
-      push: `From ${payer}. Open Cascadale to see where it goes.`,
+      body: `From ${payer}. The plan doesn't say yet what moves out of ${accountName} on payday. Do your pay check-in with Claude to agree where this pay goes, and add the moves to the plan.`,
+      push: `From ${payer}. Time for your pay check-in with Claude.`,
     }
   }
   // without a known cadence, take the plan's own amounts as they are
@@ -85,10 +85,10 @@ export function paydayNudge(input: {
       `From ${payer}. The plan moves ${money(total)} of it:`,
       ...lines.map((l) => `• ${l.text}`),
       left >= 0
-        ? `That leaves ${money(left)} in ${accountName} for bills and spending.`
-        : `That's ${money(-left)} more than the pay; check the plan with Cas.`,
+        ? `That leaves ${money(left)} in ${accountName} for bills and spending. Do your pay check-in with Claude to agree this pay's allocation.`
+        : `That's ${money(-left)} more than the pay; do your pay check-in with Claude.`,
     ].join("\n"),
-    push: `Move ${money(total)} in ${lines.length} ${lines.length === 1 ? "transfer" : "transfers"}. Tap for the list.`,
+    push: `Move ${money(total)} in ${lines.length} ${lines.length === 1 ? "transfer" : "transfers"}. Tap for the list, then do your check-in.`,
   }
 }
 

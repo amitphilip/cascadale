@@ -24,7 +24,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100
 const DEBT_TYPES = ["loan", "credit_line"]
 
 /**
- * Everything a plan is made from, as Cas reads it and the Plan page shows it: projected
+ * Everything a plan is made from, as Claude reads it and the Plan page shows it: projected
  * income and its sources (detected, with the household's confirmed sources and
  * classifications applied: lib/income-sources.ts), each expense category's projection against its budget, recurring
  * bills, one-off payments with what they still need, the pays still due this month,

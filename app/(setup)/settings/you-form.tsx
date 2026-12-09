@@ -40,7 +40,7 @@ export function YouForm({ name, homeView }: { name: string; homeView: HomeView }
         <Field>
           <FieldLabel htmlFor="name">Your name</FieldLabel>
           <Input id="name" name="name" defaultValue={name} maxLength={40} className="w-56" />
-          <FieldDescription>Shown on your view and to Cas.</FieldDescription>
+          <FieldDescription>Shown on your view, to your partner and to Claude.</FieldDescription>
         </Field>
         <Field>
           <FieldLabel htmlFor="homeView">Open the app on</FieldLabel>

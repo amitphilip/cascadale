@@ -1,5 +1,5 @@
 // Home's month: money in and out so far, what's expected by the month's end, where spending
-// is heading, and each budget's spending broken down by merchant. Pure, so Home, Cas's
+// is heading, and each budget's spending broken down by merchant. Pure, so Home, Claude's
 // briefing and the tests agree.
 //
 // - In so far: income categories and uncategorized money in (refunds net off spending).
@@ -19,7 +19,7 @@ import { expectedFrom, type PayDue } from "@/lib/income"
 import type { CategoryFigure } from "@/lib/plan-figures"
 import { merchantKey } from "@/lib/rules"
 import type { SpendTx } from "@/lib/queries"
-import { merchantName } from "@/supabase/functions/_shared/cas-queue"
+import { merchantName } from "@/supabase/functions/_shared/corrections"
 
 /** A category whose projection is at least this share recurring bills is a bill, not everyday. */
 export const BILL_SHARE = 0.5

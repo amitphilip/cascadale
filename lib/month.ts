@@ -5,7 +5,6 @@ import { addDays, format, parseISO } from "date-fns"
 import { monthOf, weekOf } from "@/lib/budget-tracking"
 import { monthFigures } from "@/lib/month-figures"
 import { myAllocation, payCycle, type PayEvery } from "@/lib/my-allocation"
-import { casEnabled } from "@/lib/flags"
 import { cycleMoves, shortTermFingerprint } from "@/lib/short-term"
 import { getShortTerm } from "@/lib/short-term-data"
 import { planOneOff } from "@/lib/one-offs"
@@ -119,10 +118,10 @@ function confirmedPayOf(
 export type AllocationBasis = NonNullable<Awaited<ReturnType<typeof loadAllocationBasis>>>
 
 /**
- * What the plan and Cas's short-term allocation do with your pay this pay cycle, and how
+ * What the plan and this pay's own lines do with your pay this pay cycle, and how
  * it's going (see lib/my-allocation.ts), for Home's My view. Null without a plan or
  * accounts of yours. shortTerm.stale says no one has looked since a sync brought in
- * something new.
+ * something new; agreedAt is when the member last agreed it.
  */
 export async function loadMyAllocation(opts: {
   memberId: string
@@ -140,8 +139,7 @@ export async function loadMyAllocation(opts: {
       madeBy: saved?.madeBy ?? null,
       updatedAt: saved?.updatedAt ?? null,
       stale: saved?.fingerprint !== basis.fingerprint,
-      /** Cas looks again by itself when it's on; otherwise Claude does, when asked */
-      autoRefresh: casEnabled(),
+      agreedAt: saved?.agreedAt ?? null,
     },
   }
 }

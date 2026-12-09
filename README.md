@@ -30,11 +30,9 @@ Postgres for the data, Storage for the original statement files.
    npm run dev        # http://localhost:3000
    ```
 
-Cascadale makes no Anthropic API calls unless `CAS_ENABLED=true`: Claude does the planning
-through the MCP tools (see "Planning with Claude" below). To bring Cas, the old in-app agent,
-back (it makes the plan, redoes the short-term allocation, answers `ask_cas` and categorizes
-merchants with AI), set `CAS_ENABLED=true` and add your Anthropic API key under
-**Settings → AI** (stored in the `settings` table), or set `ANTHROPIC_API_KEY` in `.env`.
+Cascadale makes no model calls of its own and needs no API key: Claude does the planning and
+the pay check-ins through the MCP tools (see "Use it from Claude" below), and categorization is
+by rules.
 
 To sync bank feeds through Akahu, deploy the edge function and give it its secrets.
 `AKAHU_CRON_SECRET` is any long random string; the hourly job sends it to the function.
@@ -80,7 +78,7 @@ cookies. `proxy.ts` refreshes the session and sends anyone signed out to
   in Settings (or set `AKAHU_APP_TOKEN` and `AKAHU_USER_TOKEN`), then link each
   Akahu account to one of yours on the Import page. The `akahu-sync` edge
   function pulls in new transactions every hour and when you press Sync now,
-  categorizing them with your rules; a manual sync also runs AI categorization.
+  categorizing them with your rules.
   Transactions are deduplicated by their Akahu id; an account that already had
   transactions only syncs ones dated after its latest.
 - **Rules:** "description contains X → category". The longest match wins. Rules
@@ -98,16 +96,17 @@ cookies. `proxy.ts` refreshes the session and sends anyone signed out to
   normalised, e.g. "D/C FROM Wood Partners Consu" and "Wood Partners Consu
   WoodiPayroll41494-0579" are one payer), a ±20% amount band and the cadence.
 
-## Cas's messages (push)
+## Notifications (push)
 
-After each sync the `akahu-sync` edge function works out what Cas should say unasked
+After each sync the `akahu-sync` edge function works out what Cascadale should say unasked
 ([supabase/functions/_shared/nudges.ts](supabase/functions/_shared/nudges.ts)), with no model
-call: when a pay lands, what the plan moves out of that account this pay; on Monday mornings,
-a check-in on budgets, unbudgeted spending and what's due. Each is saved once in `cas_nudges`,
-shows in Home's inbox, and is pushed to every device that turned on **Settings → Cas messages**.
+call: when a pay lands, what the plan moves out of that account this pay and a prompt to do
+the pay check-in; on Monday mornings, a check-in on budgets, unbudgeted spending and what's
+due. Each is saved once in `nudges`, shows in Home's inbox, and is pushed to every device that
+turned on **Settings → Notifications**. Open partner messages are pushed once to their
+recipient's own devices from the same hourly run.
 
-Payday lists need a plan made since allocations record where money moves from: redo the plan
-once. To turn on push, make a VAPID key pair (`npx web-push generate-vapid-keys`), then:
+Payday lists need plan allocations that record where money moves from. To turn on push, make a VAPID key pair (`npx web-push generate-vapid-keys`), then:
 
 ```bash
 npx supabase secrets set VAPID_PUBLIC_KEY=<public> VAPID_PRIVATE_KEY=<private> VAPID_SUBJECT=mailto:<you>
@@ -118,38 +117,69 @@ once Cascadale is added to the Home Screen.
 
 ## Use it from Claude (MCP)
 
-One MCP server to connect (Streamable HTTP), plus an older one kept for existing connectors:
+One MCP server to connect (Streamable HTTP), at `/api/mcp`. It has every tool: reads
+(`get_briefing`, `get_inbox`, `search_transactions`, …), the household's open items and
+context, and actions (`sync_bank_feeds`, `categorize_merchant`, `set_category_budgets`,
+`save_one_off`, …). Its instructions carry the role and practice for Claude
+([lib/tools/guidance.ts](lib/tools/guidance.ts)), so Claude answers directly, which is quick
+enough for voice. Actions change your data, and Claude is told to ask you first.
 
-| Connector     | URL                  | Purpose                                                       |
-| ------------- | -------------------- | ------------------------------------------------------------- |
-| **Cascadale** | `/api/mcp`           | Your data, Cas's notes and the actions, with Claude as Cas      |
-| Cas (older)   | `/api/mcp/cas`       | Notes only; `ask_cas` only with `CAS_ENABLED=true`              |
-
-- **Cascadale** has every tool: reads (`get_briefing`, `get_inbox`, `search_transactions`, …),
-  Cas's memory (`get_notes`, `save_note`, `resolve_note`) and actions (`sync_bank_feeds`,
-  `categorize_merchant`, `set_category_budgets`, `set_account_interest_rate`, `save_one_off`, …).
-  Its instructions carry Cas's role and practice ([lib/cas/knowledge.ts](lib/cas/knowledge.ts)),
-  so Claude answers as Cas directly, which is quick enough for voice. Actions change your data,
-  and Claude is told to ask you first.
-- **Cas** (older) has `ask_cas`, which hands a question to a separate agent
-  ([lib/cas/agent.ts](lib/cas/agent.ts)) using the Anthropic key from Settings. Remove its
-  connector once Cascadale is connected.
-
-- **Data health:** `get_briefing`, `get_overview` and `ask_cas` return `data_health`: each account's last sync and Akahu refresh
-  time, drift between Cascadale's balance and the bank's, pending transactions
-  (included in balances, flagged, and dropped once they post).
+- **Data health:** `get_briefing`, `get_overview` and `get_checkin` return `data_health`: each
+  account's last sync and Akahu refresh time, drift between Cascadale's balance and the bank's,
+  pending transactions (included in balances, flagged, and dropped once they post).
 - Every response carries the household's currency and locale (NZD and en-NZ
   unless Settings says otherwise).
 
+### The pay check-in
+
+`get_checkin` is one call for the whole check-in, in a fixed order that reads aloud in under a
+minute: cash flow, spare, savings (and the change since the last check-in), pay, this pay's
+allocation, a suggestion (any shortfall, with options), and anything for the partner. It
+also returns a `spoken` version, coaching (wins to call out, and one encouraging next step
+after a slip), the allocation's history and trends, and data health. Each check-in saves a
+snapshot in `check_ins`, so the next one can say what changed.
+
+Recurring payday transfers the plan doesn't name (a credit card payment, an Everyday top-up)
+come back as suggested lines for this pay; when one keeps happening, Claude proposes adding it
+to the plan.
+
+### Pay allocations
+
+Each member's pay has an allocation: the plan's moves for that pay, plus this pay's own lines.
+Claude proposes it in the check-in, you talk it through, and `agree_allocation` saves it once
+you agree, with who agreed it and when, a reason per line and a summary. Progress is kept as
+planned, done and left. A pay that passes with nothing agreed gets the plan's moves and is
+flagged. **Plan → Pay by pay** (`get_allocation_history`) shows each pay against the plan, and
+the lines that have gone the same way three pays running, with the plan change worth making.
+
+### Partner messages
+
+When a check-in finds something only the other member can settle (a pending change to approve,
+an allocation for their pay, something saved about them to confirm), it sends them a partner
+message. They see it in Home's inbox (and by push), or at their next check-in, and approve,
+reject or reply; approving or rejecting what it's about settles that too. Each stays open
+until it's answered, and the sender's check-in shows where it stands. A member's own items
+still need that member's approval: Claude never approves on anyone's behalf.
+
+### Household context
+
+**Settings → Household** (`get_context`, `save_context_entry`, `retire_context_entry`) keeps
+who the family is and what it's working towards, apart from to-dos, in small buckets of
+one-line entries: standing rules, pay allocations, profiles, goals (with targets and dates),
+coaching style, partner messages, preferences and key dates. Each entry is about the family or
+one person, records who added it and when, and each bucket holds up to 12 per person. Each
+person sees and edits what's about them and the family; anything added about someone else
+waits for them to confirm it, so nothing about a person is kept without them seeing it.
+Standing rules are what the plan checks hold the plan to (who pays for what).
+
 ### Planning with Claude
 
-With `CAS_ENABLED` off (the default), Claude is the only AI doing the planning. Cascadale keeps
-the data, the rules and the deterministic figures ([lib/planning](lib/planning)); Claude makes
-the judgement calls through these tools, live in a chat or on a schedule:
+Cascadale keeps the data, the rules and the deterministic figures ([lib/planning](lib/planning));
+Claude makes the judgement calls through these tools, live in a chat or on a schedule:
 
 - **Context:** `get_system_guide` (members and their pays, accounts and their purposes, the
-  standing rules from decision notes, what everything means, the order of planning, the rules
-  for Claude; the prose part is editable with `update_system_guide`), `set_account_purpose`.
+  standing rules, what everything means, the order of planning, the rules for Claude; the prose
+  part is editable with `update_system_guide`), `get_context`, `set_account_purpose`.
 - **Detection (read-only):** `detect_recurring_payments`, `plan_vs_actual` (amounts over 5%
   apart, the wrong payer, standing rules broken, recurring payments with no plan item),
   `cycle_position`, `credit_card_due`.
@@ -157,31 +187,46 @@ the judgement calls through these tools, live in a chat or on a schedule:
   reason; `approve_change` / `reject_change` decide them, as the signed-in member (a shared
   item takes either member, a personal one its owner). `list_pending_changes`,
   `get_plan_history`, `get_change_log`.
-- **This pay:** `get_short_term`, `preview_short_term`, `set_short_term` (per member; a sync
-  that brings in a pay or a move marks it stale, and setting it clears that).
+- **This pay:** `get_checkin`, `get_allocation`, `preview_allocation`, `agree_allocation`,
+  `get_allocation_history` (per member; a sync that brings in a pay or a move marks it stale).
+- **Open items:** `get_notes`, `save_note`, `resolve_note`: to-dos and observations, one list.
+- **Corrections:** moves made on Home are taken in each morning, or now with
+  `take_in_corrections`; `get_corrections` shows them.
 - **Affordability:** `what_if` (read-only: a verdict, the options with their knock-on effects
   and the working context) and `commit_purchase` (records it as a one-off; this pay's changes
   apply straight away, plan changes wait for approval).
 
-Every plan and short-term change is logged in `plan_changes` with who asked, who made it
-(`claude` or `you`), the reason, and the values before and after.
+Every plan and allocation change is logged in `plan_changes` with who asked, who made it
+(`claude` or `you`, or `legacy` for history from the retired in-app agent), the reason, and
+the values before and after.
 
-Tools are defined once in [lib/cas/tools.ts](lib/cas/tools.ts) and
-[lib/planning/tools.ts](lib/planning/tools.ts). Both
-servers sign in through Supabase Auth's OAuth 2.1 server, so clients act as you,
-and row level security still applies.
+Tools are defined once in [lib/tools/tools.ts](lib/tools/tools.ts),
+[lib/tools/household.ts](lib/tools/household.ts) and
+[lib/planning/tools.ts](lib/planning/tools.ts). The server signs in through Supabase Auth's
+OAuth 2.1 server, so clients act as you, and row level security still applies.
 
-1. `npm run db:push` to add the `cas_notes` table.
+1. `npm run db:push` to apply the migrations.
 2. In the Supabase dashboard, open **Authentication → OAuth Server**: enable it,
    turn on dynamic client registration, and set the authorization path to
    `/oauth/consent` (local `supabase/config.toml` already does this). Also set
    **Authentication → URL Configuration → Site URL** to where the app is deployed.
 3. Deploy the app somewhere public over HTTPS; claude.ai can't reach `localhost`.
-   `ask_cas` can take a few minutes, so allow long requests (its route sets
-   `maxDuration = 300`).
-4. In claude.ai, go to **Settings → Connectors → Add custom connector** twice:
-   Cascadale at `https://<your app>/api/mcp` and Cas at
-   `https://<your app>/api/mcp/cas`. Sign in and allow each.
+4. In claude.ai, go to **Settings → Connectors → Add custom connector**: Cascadale at
+   `https://<your app>/api/mcp`. Sign in and allow it. Remove the older Cas connector
+   (`/api/mcp/cas`) if you had it: that route is gone.
+
+### Upgrading from Cas
+
+The `20261209000000_pay_allocations_and_context` migration retires the old in-app agent:
+
+- `cas_notes`, `cas_queue` and `cas_nudges` become `notes`, `corrections` and `nudges`. Views
+  under the old names keep an older `akahu-sync` working until it's redeployed; once it is,
+  drop them (`drop view cas_notes, cas_queue, cas_nudges;`).
+- Open decision and preference notes move into the household context (decisions become
+  standing rules); open to-dos and observations stay as open items. Resolved notes are kept,
+  marked legacy.
+- History the agent made (`cas` on plans, plan items, changes and allocation lines) is
+  relabelled `legacy`, not deleted. The saved Anthropic API key is removed.
 
 ## Development
 

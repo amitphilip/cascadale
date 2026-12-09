@@ -3,11 +3,10 @@ import { MCP_RESOURCES } from "@/lib/mcp"
 
 const NAMES: Record<string, string> = {
   [MCP_RESOURCES.tools]: "Cascadale",
-  [MCP_RESOURCES.cas]: "Cas",
 }
 
 /**
- * OAuth protected resource metadata (RFC 9728) for the MCP servers, at
+ * OAuth protected resource metadata (RFC 9728) for the MCP server, at
  * /.well-known/oauth-protected-resource/<server path>: it points clients at Supabase Auth,
  * which signs users in through /oauth/consent and issues their access tokens.
  */

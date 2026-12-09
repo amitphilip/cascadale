@@ -29,7 +29,7 @@ vi.mock("@/lib/queries", () => ({
 vi.mock("@/lib/plan-data", () => ({
   getCurrentPlan: async () => ({ plan: { id: 5 }, allocations: [], actions: [] }),
 }))
-vi.mock("@/lib/cas/short-term", () => ({ setShortTerm }))
+vi.mock("@/lib/planning/short-term", () => ({ setShortTerm }))
 vi.mock("@/lib/planning/data", () => {
   const accounts = [
     { id: 1, name: "Check Account - Amit", type: "checking", balance: 2567.36, holderId: "amit-id", owner: "Amit", purpose: null, spendable: null, archived: false },
@@ -105,7 +105,7 @@ describe("standing rules", () => {
   test("school fees on Amit's pay break the rule that Mary pays them", async () => {
     await expect(
       proposeUpsert({ title: "School fees", purpose: "bills", fromAccountId: CHECK, toAccountId: JOINT, amount: 728, every: "fortnight" }, amitAsks("Cover the fees"))
-    ).rejects.toThrow(/decision note 42 says Mary pays it/)
+    ).rejects.toThrow(/standing rule 42 says Mary pays it/)
     expect(state.db.writes).toEqual([])
   })
 
