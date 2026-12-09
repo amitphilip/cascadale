@@ -211,9 +211,9 @@ export type PlanFigures = {
 }
 
 /**
- * A plan (plans). The newest is the current one. Cas made them whole (website, mcp); now
- * Claude keeps the current one item by item through the plan tools (claude), or you do in
- * the app (you), and those have no verdict.
+ * A plan (plans). The newest is the current one. Claude keeps it item by item through the
+ * plan tools (claude), or you do in the app (you). legacy: one the retired advisor agent made
+ * whole, which has a verdict.
  */
 export type Plan = {
   id: number
@@ -223,7 +223,7 @@ export type Plan = {
   verdictNote: string | null
   goalChecks: { goal: string; fits: boolean; note: string }[]
   figures: PlanFigures
-  madeBy: "website" | "mcp" | "claude" | "you"
+  madeBy: "claude" | "you" | "legacy"
   createdAt: string
 }
 
@@ -265,8 +265,8 @@ export type PlanItem = {
   position: number
 }
 
-/** Something Cas tells the household without being asked (cas_nudges). */
-export type CasNudge = {
+/** Something Cascadale tells the household without being asked (nudges): a pay landed, the Monday check-in. */
+export type Nudge = {
   id: number
   kind: "payday" | "weekly"
   title: string
@@ -281,8 +281,12 @@ export type CasNudge = {
 export const NOTE_KINDS = ["observation", "decision", "preference", "todo"] as const
 export type NoteKind = (typeof NOTE_KINDS)[number]
 
-/** Something Cas remembers between conversations (cas_notes). */
-export type CasNote = {
+/**
+ * An open item (notes): a to-do or an observation, kept until it's done or no longer holds.
+ * Decisions and preferences are lasting context (household_context); older ones here are
+ * legacy history from the retired advisor agent.
+ */
+export type Note = {
   id: number
   kind: NoteKind
   content: string
@@ -296,6 +300,10 @@ export type CasNote = {
   subject: string | null
   /** and who pays it */
   payerMemberId: string | null
+  /** the member who raised it; null for the app's own (a sync's to-do) and legacy notes */
+  addedBy: string | null
+  /** history from the retired advisor agent */
+  legacy: boolean
   createdAt: string
   resolvedAt: string | null
   resolution: string | null

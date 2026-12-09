@@ -50,7 +50,7 @@ const PLAN = [
 describe("payerRules", () => {
   test("reads who pays from a decision note's words", () => {
     expect(payerRules([SCHOOL_FEES_NOTE], members)).toEqual([
-      { noteId: 42, subject: "school fees", payerId: MARY, payer: "Mary", content: SCHOOL_FEES_NOTE.content },
+      { ruleId: 42, subject: "school fees", payerId: MARY, payer: "Mary", content: SCHOOL_FEES_NOTE.content },
     ])
   })
 
@@ -78,9 +78,9 @@ describe("planVsActual", () => {
     const m = byId(110)
     expect(m.plannedPayer).toBe("Amit")
     expect(m.noteConflicts).toEqual([
-      expect.objectContaining({ noteId: 42, subject: "school fees", payer: "Mary", plannedPayer: "Amit" }),
+      expect.objectContaining({ ruleId: 42, subject: "school fees", payer: "Mary", plannedPayer: "Amit" }),
     ])
-    expect(m.flags.some((f) => f.includes("decision note says Mary pays it"))).toBe(true)
+    expect(m.flags.some((f) => f.includes("standing rule says Mary pays it"))).toBe(true)
   })
 
   test("and the move itself is $2,020 a pay against $2,555 planned: over 5% apart", () => {

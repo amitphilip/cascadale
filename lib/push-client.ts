@@ -2,7 +2,7 @@
 
 import { removePushSubscription, savePushSubscription } from "@/app/push-actions"
 
-// Turning Cas's push messages on and off on this device. The VAPID public key comes from
+// Turning Cascadale's push messages on and off on this device. The VAPID public key comes from
 // NEXT_PUBLIC_VAPID_PUBLIC_KEY; the matching private key is a secret of the akahu-sync
 // edge function, which sends the messages.
 

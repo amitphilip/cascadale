@@ -29,8 +29,8 @@ import {
   type AkahuApi,
   type AkahuTokens,
 } from "../_shared/akahu.ts"
-import { runCasQueue } from "./cas-queue.ts"
-import { runNudges } from "./nudges.ts"
+import { runCorrections } from "./corrections.ts"
+import { pushPartnerMessages, runNudges } from "./nudges.ts"
 import { buildMatcher, merchantKey, type RuleLike } from "../_shared/rules.ts"
 import { pairTransfers } from "../_shared/transfers.ts"
 import {
@@ -394,10 +394,10 @@ async function syncUser(userId: string, runBy: RunBy, onlyAccountId?: number) {
     }
   }
   const transfers = inserted > 0 ? await categorizeTransfers(userId) : 0
-  // Best effort: the sync has succeeded either way. Cas takes in yesterday's corrections
+  // Best effort: the sync has succeeded either way. The morning run takes in yesterday's corrections
   // first, so the to-dos and nudges below see the merchant rules they made.
-  const corrections = await runCasQueue(db, userId).catch((err) => {
-    console.error(userId, "cas queue", err)
+  const corrections = await runCorrections(db, userId).catch((err) => {
+    console.error(userId, "corrections", err)
     return 0
   })
   const todos = await syncUncategorizedTodos(userId).catch((err) => {
@@ -409,12 +409,16 @@ async function syncUser(userId: string, runBy: RunBy, onlyAccountId?: number) {
     console.error(userId, "nudges", err)
     return 0
   })
-  return { inserted, categorized: categorized + transfers, failed, corrections, todos, nudges, ...adopted }
+  const messages = await pushPartnerMessages(db, userId).catch((err) => {
+    console.error(userId, "partner messages", err)
+    return 0
+  })
+  return { inserted, categorized: categorized + transfers, failed, corrections, todos, nudges, messages, ...adopted }
 }
 
 /**
- * Bring Cas's to-dos for uncategorized synced transactions up to date, as
- * lib/uncategorized-todos.ts does in the app: one per merchant, so Cas asks which
+ * Bring the to-dos for uncategorized synced transactions up to date, as
+ * lib/uncategorized-todos.ts does in the app: one per merchant, so someone says which
  * category it is, resolved once it's categorized. Returns how many it added.
  */
 async function syncUncategorizedTodos(userId: string) {
@@ -436,7 +440,7 @@ async function syncUncategorizedTodos(userId: string) {
     ),
     must<(RefNote & { resolvedAt: string | null })[]>(
       db
-        .from("cas_notes")
+        .from("notes")
         .select("id, ref, content, resolvedAt:resolved_at")
         .eq("user_id", userId)
         .like("ref", `${UNCATEGORIZED_REF}%`)
@@ -460,16 +464,16 @@ async function syncUncategorizedTodos(userId: string) {
   )
   if (changes.insert.length > 0) {
     await must(
-      db.from("cas_notes").insert(changes.insert.map((t) => ({ user_id: userId, kind: "todo", ...t })))
+      db.from("notes").insert(changes.insert.map((t) => ({ user_id: userId, kind: "todo", ...t })))
     )
   }
   for (const u of changes.update) {
-    await must(db.from("cas_notes").update({ content: u.content }).eq("id", u.id))
+    await must(db.from("notes").update({ content: u.content }).eq("id", u.id))
   }
   if (changes.resolve.length > 0) {
     await must(
       db
-        .from("cas_notes")
+        .from("notes")
         .update({ resolved_at: new Date().toISOString(), resolution: "No longer uncategorised" })
         .eq("user_id", userId)
         .in("id", changes.resolve)

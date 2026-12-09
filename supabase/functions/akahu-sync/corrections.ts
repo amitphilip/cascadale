@@ -1,6 +1,6 @@
-// Cas's morning run: the first sync from CAS_QUEUE_HOUR each day takes in the corrections
-// queued before today (see ../_shared/cas-queue.ts for what it does with them). Corrections
-// made today wait for tomorrow's run, or for Update Cas in the app (lib/cas-queue.ts), which
+// The morning run: the first sync from CORRECTIONS_HOUR each day takes in the corrections
+// queued before today (see ../_shared/corrections.ts for what it does with them). Corrections
+// made today wait for tomorrow's run, or for Take them in now in the app (lib/corrections.ts), which
 // does the same as the signed-in user.
 //
 // It acts with the service role, so every query filters by user_id itself.
@@ -8,7 +8,7 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.118.0"
 
 import { localDate, todayLocal } from "../_shared/akahu.ts"
-import { CAS_QUEUE_HOUR, digestQueue } from "../_shared/cas-queue.ts"
+import { CORRECTIONS_HOUR, digestQueue } from "../_shared/corrections.ts"
 import { merchantKey } from "../_shared/rules.ts"
 
 type Db = SupabaseClient
@@ -36,13 +36,13 @@ type Pending = {
 }
 
 /** Takes in yesterday's and older corrections; returns how many, or 0 before the hour. */
-export async function runCasQueue(db: Db, userId: string) {
-  if (localHour() < CAS_QUEUE_HOUR) return 0
+export async function runCorrections(db: Db, userId: string) {
+  if (localHour() < CORRECTIONS_HOUR) return 0
   const today = todayLocal()
   const pending = (
     await must<Pending[]>(
       db
-        .from("cas_queue")
+        .from("corrections")
         .select("id, merchantKey:merchant_key, toCategoryId:to_category_id, toOneOffId:to_one_off_id, remember, createdAt:created_at")
         .eq("user_id", userId)
         .is("processed_at", null)
@@ -109,7 +109,7 @@ export async function runCasQueue(db: Db, userId: string) {
 
   const at = new Date().toISOString()
   for (const o of digest.outcomes) {
-    await must(db.from("cas_queue").update({ processed_at: at, outcome: o.outcome }).eq("id", o.id))
+    await must(db.from("corrections").update({ processed_at: at, outcome: o.outcome }).eq("id", o.id))
   }
   return pending.length
 }

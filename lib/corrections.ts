@@ -3,11 +3,11 @@ import "server-only"
 import { applyRulesToUncategorized, syncRuleTransactions, upsertMerchantRule } from "@/lib/categorize"
 import { getDb, must, type Db } from "@/lib/db"
 import { syncUncategorizedTodos } from "@/lib/uncategorized-todos"
-import { digestQueue, merchantName } from "@/supabase/functions/_shared/cas-queue"
+import { digestQueue, merchantName } from "@/supabase/functions/_shared/corrections"
 
-// The corrections waiting for Cas (cas_queue, see its migration): read for Home and the
-// briefing, and taken in on demand here (Update Cas). The akahu-sync edge function takes them
-// in each morning the same way (supabase/functions/akahu-sync/cas-queue.ts).
+// The corrections made on Home waiting to be taken in (the corrections table): read for Home
+// and Claude's briefing, and taken in on demand here (Take them in now). The akahu-sync edge
+// function takes them in each morning the same way (supabase/functions/akahu-sync/corrections.ts).
 
 const QUEUE_COLUMNS =
   "id, transactionId:transaction_id, description, merchantKey:merchant_key, amount, txDate:tx_date, fromCategoryId:from_category_id, fromOneOffId:from_one_off_id, toCategoryId:to_category_id, toOneOffId:to_one_off_id, remember, createdAt:created_at, processedAt:processed_at, outcome"
@@ -29,7 +29,7 @@ export type QueueRow = {
   outcome: string | null
 }
 
-/** Processed corrections stay in the briefing for this long, so Cas knows what was fixed. */
+/** Processed corrections stay in the briefing for this long, so Claude knows what was fixed. */
 const RECENT_DAYS = 30
 
 async function names(db: Db) {
@@ -45,15 +45,15 @@ async function names(db: Db) {
   }
 }
 
-/** The corrections still waiting for Cas, oldest first. */
+/** The corrections still waiting to be taken in, oldest first. */
 export async function getPendingCorrections(db?: Db) {
   db ??= await getDb()
   return must<QueueRow[]>(
-    db.from("cas_queue").select(QUEUE_COLUMNS).is("processed_at", null).order("created_at").order("id")
+    db.from("corrections").select(QUEUE_COLUMNS).is("processed_at", null).order("created_at").order("id")
   )
 }
 
-/** The waiting corrections and the recently processed ones, in words, for Cas. */
+/** The waiting corrections and the recently processed ones, in words, for Claude. */
 export async function getCorrections(db?: Db) {
   db ??= await getDb()
   const since = new Date(Date.now() - RECENT_DAYS * 86_400_000).toISOString()
@@ -61,7 +61,7 @@ export async function getCorrections(db?: Db) {
     getPendingCorrections(db),
     must<QueueRow[]>(
       db
-        .from("cas_queue")
+        .from("corrections")
         .select(QUEUE_COLUMNS)
         .gte("processed_at", since)
         .order("processed_at", { ascending: false })
@@ -85,14 +85,14 @@ export async function getCorrections(db?: Db) {
   return { waiting: pending.map(describe), recentlyTakenIn: done.map(describe) }
 }
 
-export type CasUpdate = { processed: number; rules: number; recategorized: number }
+export type CorrectionsUpdate = { processed: number; rules: number; recategorized: number }
 
 /**
- * Cas takes in every waiting correction now: remembered moves become merchant rules (moving
+ * Take in every waiting correction now: remembered moves become merchant rules (moving
  * that merchant's other auto-categorized transactions and any uncategorized ones with it),
  * and each row is marked with what was done.
  */
-export async function processCasQueue(db?: Db): Promise<CasUpdate> {
+export async function takeInCorrections(db?: Db): Promise<CorrectionsUpdate> {
   db ??= await getDb()
   const pending = await getPendingCorrections(db)
   if (pending.length === 0) return { processed: 0, rules: 0, recategorized: 0 }
@@ -115,7 +115,7 @@ export async function processCasQueue(db?: Db): Promise<CasUpdate> {
   const at = new Date().toISOString()
   await Promise.all(
     digest.outcomes.map((o) =>
-      must(db.from("cas_queue").update({ processed_at: at, outcome: o.outcome }).eq("id", o.id))
+      must(db.from("corrections").update({ processed_at: at, outcome: o.outcome }).eq("id", o.id))
     )
   )
   return { processed: pending.length, rules: digest.rules.length, recategorized }

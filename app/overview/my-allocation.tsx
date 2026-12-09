@@ -9,8 +9,6 @@ import type { MyAllocationView } from "@/lib/month"
 import type { AllocationStatus, TrackedAllocation } from "@/lib/my-allocation"
 import { cn } from "@/lib/utils"
 
-import { ShortTermRefresh } from "./short-term-refresh"
-
 /** Cards hold to a phone's width with less padding. */
 const TIGHT = "max-sm:[--card-spacing:--spacing(5)]"
 
@@ -26,9 +24,9 @@ const TONE: Record<AllocationStatus, MeterTone> = {
   skipped: "primary",
 }
 
-/** Opens a chat with Cas in Claude about this pay's moves. */
-const TALK_TO_CAS = `https://claude.ai/new?q=${encodeURIComponent(
-  "Ask Cas: let's go over my short-term allocation for this pay. "
+/** Opens a chat in Claude, with the Cascadale connector, about this pay's allocation. */
+const TALK_IT_THROUGH = `https://claude.ai/new?q=${encodeURIComponent(
+  "Let's do my pay check-in and agree my allocation for this pay."
 )}`
 
 /** The My view's top card: what the plan does with your pay this pay cycle, and how it's going. */
@@ -77,8 +75,9 @@ export function MyAllocationCard({
               href="/plan"
               className="font-medium text-foreground underline-offset-4 hover:underline"
             >
-              Ask Cas to redo the plan
+              Set up the plan
             </Link>{" "}
+            with Claude
             and each allocation from your pay shows here, with how it&rsquo;s
             going.
           </p>
@@ -119,32 +118,45 @@ export function MyAllocationCard({
           )}
         </div>
 
-        {(a.shortTerm.summary || a.shortTerm.stale) && (
-          <div className="grid gap-1 rounded-lg bg-muted/60 px-3 py-2.5 text-sm">
-            {a.shortTerm.summary && (
-              <p className="text-pretty">
-                <span className="font-semibold">Cas: </span>
-                {a.shortTerm.summary}
-              </p>
-            )}
-            {a.shortTerm.stale &&
-              (a.shortTerm.autoRefresh ? (
-                <ShortTermRefresh />
-              ) : (
-                <p className="text-xs text-muted-foreground">
-                  A pay or a move has come in since this was set. Ask Claude to look at it again.
-                </p>
-              ))}
+        <div
+          className={cn(
+            "grid gap-1 rounded-lg px-3 py-2.5 text-sm",
+            a.shortTerm.agreedAt ? "bg-muted/60" : "bg-warning/10"
+          )}
+        >
+          {a.shortTerm.agreedAt ? (
+            <p className="text-pretty">
+              <span className="font-semibold">Agreed {short(a.shortTerm.agreedAt.slice(0, 10))}: </span>
+              {a.shortTerm.summary ?? "the plan's moves, with this pay's own lines below."}
+            </p>
+          ) : (
+            <p className="text-pretty">
+              <span className="font-semibold">Not agreed yet. </span>
+              Until you agree this pay&rsquo;s allocation, the plan&rsquo;s moves apply.
+            </p>
+          )}
+          {a.shortTerm.agreedAt && a.shortTerm.stale && (
+            <p className="text-xs text-muted-foreground">
+              A pay or a move has come in since this was agreed. Ask Claude to look at it again.
+            </p>
+          )}
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
             <a
-              href={TALK_TO_CAS}
+              href={TALK_IT_THROUGH}
               target="_blank"
               rel="noopener noreferrer"
               className="w-fit text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
             >
-              Something off? Talk it through with Cas
+              {a.shortTerm.agreedAt ? "Something off? Talk it through with Claude" : "Agree it with Claude"}
             </a>
+            <Link
+              href="/plan/allocations"
+              className="w-fit text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+            >
+              Pay by pay history
+            </Link>
           </div>
-        )}
+        </div>
 
         <div className="grid gap-6 sm:grid-cols-3 sm:gap-8">
           <section className="grid content-start gap-2" aria-label="Your pay">
@@ -335,7 +347,7 @@ function Group({
             <Status item={i} period={period} money={money} />
             {i.note && (
               <p className="text-xs text-pretty text-muted-foreground">
-                <span className="font-medium text-foreground/80">Cas:</span>{" "}
+                <span className="font-medium text-foreground/80">Why:</span>{" "}
                 {i.note}
               </p>
             )}

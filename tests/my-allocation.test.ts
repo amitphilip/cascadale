@@ -392,7 +392,7 @@ describe("myAllocation over the pay cycle", () => {
   })
 })
 
-describe("Cas's short-term allocation", () => {
+describe("the agreed short-term allocation", () => {
   const line = (l: Partial<ShortTermLine>): ShortTermLine => ({
     id: "l1",
     planItemId: null,
@@ -403,7 +403,7 @@ describe("Cas's short-term allocation", () => {
     amount: 0,
     dueDate: null,
     reason: "Because",
-    by: "cas",
+    by: "legacy",
     ...l,
   })
   const card = merchantKey("MB TRANSFER TO CARD 2699THANK YOU")
@@ -421,7 +421,7 @@ describe("Cas's short-term allocation", () => {
   })
   const move = (id: number) => a.moves.find((m) => m.id === id)!
 
-  test("a line for a plan move sets its amount this pay, with Cas's reason", () => {
+  test("a line for a plan move sets its amount this pay, with its reason", () => {
     expect(move(110)).toMatchObject({ planned: 2020, byNow: 2020, done: 2020, status: "done", note: "$2,020 is what the Joint needed" })
   })
 
@@ -429,19 +429,19 @@ describe("Cas's short-term allocation", () => {
     expect(move(125)).toMatchObject({ planned: 0, done: 0, status: "skipped" })
   })
 
-  test("a move of Cas's out of the household is done by its merchant's transfers", () => {
+  test("a move in the allocation out of the household is done by its merchant's transfers", () => {
     expect(move(-3)).toMatchObject({ title: "Pay off credit card", planned: 1687, done: 1687, status: "done", extra: true })
   })
 
-  test("a move of Cas's still to come isn't due yet", () => {
+  test("a move in the allocation still to come isn't due yet", () => {
     expect(move(-4)).toMatchObject({ to: "AOC", planned: 100, byNow: 0, done: 0, status: "on_track", extra: true })
   })
 
-  test("what Cas's moves take isn't an other move", () => {
+  test("what the allocation's moves take isn't an other move", () => {
     expect(a.otherMoves.amount).toBe(1.61)
   })
 
-  test("Cas's moves come out of your spending", () => {
+  test("the allocation's moves come out of your spending", () => {
     // 10,244.72 − (2,020 + 260 + 550 + 0 + 634 + 1,687 + 100)
     expect(a.spending.allowance).toBe(4993.72)
   })

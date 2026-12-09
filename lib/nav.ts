@@ -8,9 +8,10 @@ import {
 /** A tab inside one of the app's sections. */
 export type SectionTab = { href: string; label: string }
 
-/** Cas's plan and the budgets it's made of. */
+/** The plan, each pay's allocation against it, and the budgets it's made of. */
 export const PLAN_TABS: SectionTab[] = [
   { href: "/plan", label: "Plan" },
+  { href: "/plan/allocations", label: "Pay by pay" },
   { href: "/plan/budgets", label: "Budgets" },
 ]
 
@@ -24,9 +25,10 @@ export const MONEY_TABS: SectionTab[] = [
   { href: "/net-worth", label: "Net worth" },
 ]
 
-/** Everything that's setup: you, the accounts and feeds, and how spending is sorted. */
+/** Everything that's setup: you and the household, the accounts and feeds, and how spending is sorted. */
 export const SETTINGS_TABS: SectionTab[] = [
   { href: "/settings", label: "General" },
+  { href: "/household", label: "Household" },
   { href: "/accounts", label: "Accounts" },
   { href: "/import", label: "Import & sync" },
   { href: "/categories", label: "Categories" },

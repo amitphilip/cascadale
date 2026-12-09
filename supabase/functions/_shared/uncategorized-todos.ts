@@ -1,6 +1,6 @@
-// Cas to-dos for synced transactions no rule or AI could categorize: one per merchant,
-// so Cas asks which category it is. Each sync works out which to-dos should be open and
-// the caller writes the difference to cas_notes (ref = UNCATEGORIZED_REF + merchant key).
+// To-dos for synced transactions no rule could categorize: one per merchant, so someone
+// says which category it is. Each sync works out which to-dos should be open and
+// the caller writes the difference to notes (ref = UNCATEGORIZED_REF + merchant key).
 // A to-do resolves itself once its merchant is categorized.
 //
 // Shared by the Next.js app and the akahu-sync edge function, so it imports nothing.
@@ -65,7 +65,7 @@ export function uncategorizedTodos(
 }
 
 /**
- * What to write to cas_notes: new to-dos, open ones whose numbers changed, and open ones
+ * What to write to notes: new to-dos, open ones whose numbers changed, and open ones
  * that no longer apply. A to-do resolved without its merchant being categorized (the user
  * said to leave it) isn't raised again until its numbers change.
  */

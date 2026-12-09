@@ -1,5 +1,5 @@
 // The monthly figures a plan stands on, from the recurring projection, the budgets you set
-// and your one-off payments. Pure, so the Plan page, Cas and the tests agree.
+// and your one-off payments. Pure, so the Plan page, the tools and the tests agree.
 
 import { differenceInCalendarDays, parseISO } from "date-fns"
 

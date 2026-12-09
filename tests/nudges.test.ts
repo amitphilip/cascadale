@@ -50,12 +50,12 @@ describe("paydayNudge", () => {
     expect(n.body).not.toContain("Sharesies")
     expect(n.body).not.toContain("AOC")
     expect(n.body).toContain("That leaves $4,692 in Check Account - Amit")
-    expect(n.push).toBe("Move $430 in 2 transfers. Tap for the list.")
+    expect(n.push).toBe("Move $430 in 2 transfers. Tap for the list, then do your check-in.")
   })
 
   it("asks for the plan to be redone when it doesn't say what moves from here", () => {
     const n = paydayNudge({ pay, accountName: "Check Account - Amit", cadence: null, moves: [], money })
-    expect(n.body).toContain("Ask Cas to redo the plan")
+    expect(n.body).toContain("Do your pay check-in with Claude")
   })
 })
 

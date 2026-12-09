@@ -12,7 +12,7 @@
 // quarterly cadence; it's dropped once it's well past its next date.
 
 import { counterpartyKey } from "@/lib/recurring"
-import { merchantName } from "@/supabase/functions/_shared/cas-queue"
+import { merchantName } from "@/supabase/functions/_shared/corrections"
 import { pairTransfers } from "@/supabase/functions/_shared/transfers"
 
 export const PAYMENT_CADENCES = ["weekly", "fortnightly", "monthly", "quarterly"] as const

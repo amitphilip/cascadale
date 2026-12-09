@@ -1,7 +1,7 @@
 import "server-only"
 
 import { getDb, getUserId, must } from "@/lib/db"
-import type { CasNote } from "@/lib/db/schema"
+import type { Note } from "@/lib/db/schema"
 import { myAllocation, type PayEvery } from "@/lib/my-allocation"
 import { planOneOff } from "@/lib/one-offs"
 import { cardPositions } from "@/lib/planning/card"
@@ -22,7 +22,7 @@ import type { BufferPot, CycleModel, Goal } from "@/lib/planning/what-if"
 import { getAccountHolders, getAccountsWithBalances, getCategories, getMonthMoves, getOneOffs, getPeople } from "@/lib/queries"
 import { cleanLines, type ShortTermLine } from "@/lib/short-term"
 import { getShortTerm } from "@/lib/short-term-data"
-import { knownIds, loadBasis } from "@/lib/cas/short-term"
+import { knownIds, loadBasis } from "@/lib/planning/short-term"
 import { todayLocal } from "@/supabase/functions/_shared/akahu"
 import { pairTransfers } from "@/supabase/functions/_shared/transfers"
 
@@ -147,32 +147,25 @@ export async function categorySpendMonthly(txs: PaymentTx[], months: number, acc
   return out
 }
 
-// ── Notes ────────────────────────────────────────────────────────────────────
+// ── Open items and standing rules ────────────────────────────────────────────
 
+/** The open items: to-dos and observations, newest first. */
 export async function openNotes() {
-  const { data, error } = await (await getDb())
-    .from("cas_notes")
-    .select("id, kind, content, dueDate:due_date, ref, subject, payerMemberId:payer_member_id, createdAt:created_at")
-    .is("resolved_at", null)
-    .order("id", { ascending: false })
-    .limit(200)
-  if (!error) return data as Pick<CasNote, "id" | "kind" | "content" | "dueDate" | "ref" | "subject" | "payerMemberId" | "createdAt">[]
-  // before the migration adds subject and payer, read the notes without them
-  const rows = await must<Pick<CasNote, "id" | "kind" | "content" | "dueDate" | "ref" | "createdAt">[]>(
+  return must<Pick<Note, "id" | "kind" | "content" | "dueDate" | "ref" | "createdAt">[]>(
     (await getDb())
-      .from("cas_notes")
+      .from("notes")
       .select("id, kind, content, dueDate:due_date, ref, createdAt:created_at")
       .is("resolved_at", null)
       .order("id", { ascending: false })
       .limit(200)
   )
-  return rows.map((r) => ({ ...r, subject: null, payerMemberId: null }))
 }
 
-/** The standing rules about who pays for what, from the open decision notes. */
+/** The standing rules about who pays for what, from the household context. */
 export async function standingRules() {
-  const [notes, people] = await Promise.all([openNotes(), getPeople()])
-  return payerRules(notes, people.map((p) => ({ id: p.id, name: p.name })))
+  const { standingRuleEntries } = await import("@/lib/household/context")
+  const [entries, people] = await Promise.all([standingRuleEntries(), getPeople()])
+  return payerRules(entries, people.map((p) => ({ id: p.id, name: p.name })))
 }
 
 // ── Plan against actual ──────────────────────────────────────────────────────

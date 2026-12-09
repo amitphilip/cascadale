@@ -4,7 +4,7 @@ import Link from "next/link"
 import { addDays, format, parseISO } from "date-fns"
 import { CaretRightIcon, CheckCircleIcon, UploadSimpleIcon, UserIcon } from "@phosphor-icons/react/ssr"
 
-import { AskCas } from "./ask-cas"
+import { AskClaude } from "./ask-claude"
 import { BudgetTracking } from "./budget-tracking"
 import { DataHealthBanner } from "./data-health-banner"
 import { InboxList } from "./inbox-list"
@@ -25,7 +25,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty"
-import { getPendingCorrections } from "@/lib/cas-queue"
+import { getPendingCorrections } from "@/lib/corrections"
 import { getUserId } from "@/lib/db"
 import type { OneOff, PlanVerdict } from "@/lib/db/schema"
 import { formatDate, formatMonth, formatMoney, type MoneyFormat } from "@/lib/format"
@@ -175,7 +175,7 @@ export default async function HomePage({
           <Card className={TIGHT}>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                Cas inbox
+                Inbox
                 {inbox.length > 0 && (
                   <span className="rounded-full bg-primary px-2 text-xs leading-5 font-semibold text-primary-foreground tabular-nums">
                     {inbox.length}
@@ -193,7 +193,7 @@ export default async function HomePage({
         <div className="grid min-w-0 gap-6">
           <PlanLine verdict={current?.plan.verdict ?? null} note={current ? (current.plan.verdictNote ?? current.plan.summary) : null} />
           <WatchCard dueSoon={dueSoon} today={today} fmt={fmt} />
-          <AskCas />
+          <AskClaude />
         </div>
       </div>
     </>
@@ -329,7 +329,7 @@ function MonthCard({
   )
 }
 
-/** Cas's verdict on the plan in a line, through to the Plan. */
+/** The plan in a line, through to the Plan. */
 function PlanLine({ verdict, note }: { verdict: PlanVerdict | null; note: string | null }) {
   const v = verdict ? VERDICT[verdict] : null
   return (
@@ -343,7 +343,7 @@ function PlanLine({ verdict, note }: { verdict: PlanVerdict | null; note: string
           {v && <Badge variant={v.variant}>{v.label}</Badge>}
         </span>
         <span className="line-clamp-3 text-sm text-pretty text-muted-foreground">
-          {note ?? "No plan yet. Ask Cas to make one from your income, budgets and bills."}
+          {note ?? "No plan yet. Ask Claude to set one up from your income, budgets and bills."}
         </span>
       </span>
       <CaretRightIcon className="shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden />

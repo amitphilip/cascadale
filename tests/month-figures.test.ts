@@ -5,7 +5,7 @@ import type { PayDue } from "@/lib/income"
 import { monthFigures } from "@/lib/month-figures"
 import type { CategoryFigure } from "@/lib/plan-figures"
 import type { SpendTx } from "@/lib/queries"
-import { digestQueue } from "@/supabase/functions/_shared/cas-queue"
+import { digestQueue } from "@/supabase/functions/_shared/corrections"
 
 // Wed 11 Nov 2026: 11 of 30 days gone, so 19/30 of the month is left
 const TODAY = "2026-11-11"

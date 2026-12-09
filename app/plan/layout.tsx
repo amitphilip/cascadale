@@ -1,6 +1,6 @@
 import { SectionTabs } from "@/components/section-tabs"
 
-/** Plan: Cas's plan, and the budgets that are its lines. */
+/** Plan: the household's plan, each pay's allocation against it, and the budgets that are its lines. */
 export default function PlanLayout({ children }: { children: React.ReactNode }) {
   return (
     <>
