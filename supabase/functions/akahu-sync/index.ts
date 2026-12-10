@@ -11,8 +11,8 @@
 //
 // Each account's run is logged in akahu_syncs with the exact window asked for; the next
 // run resumes from its end. It acts with the service role, so every query filters by
-// user_id itself. AI
-// categorization stays in the app (lib/categorize.ts); it runs after a manual sync.
+// user_id itself. AI categorization stays in the app (lib/categorize.ts); it runs after a
+// manual sync.
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts"
 import { createClient } from "npm:@supabase/supabase-js@2.118.0"
