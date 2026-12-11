@@ -119,7 +119,7 @@ export default async function HomePage() {
             figures={figures}
             accounts={accounts
               .filter((a) => !a.archived)
-              .map((a) => ({ id: a.id, name: a.name, type: a.type, balance: a.balance }))}
+              .map((a) => ({ id: a.id, name: a.name, type: a.type, balance: a.balance, logoUrl: a.logoUrl }))}
             today={today}
             fmt={fmt}
           />

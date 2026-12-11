@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 import type { Icon } from "@phosphor-icons/react"
 
 import type { MeterTone } from "@/components/meter"
+import { BankLogo, usableLogo } from "@/components/bank-logo"
 import { Ring } from "@/components/ring"
 import { cn } from "@/lib/utils"
 
@@ -24,9 +25,12 @@ export function Tile({
   caption,
   ring,
   amountClassName,
+  logo,
   size = 52,
 }: {
   icon: Icon
+  /** a bank's logo, shown in place of the icon */
+  logo?: string | null
   name: string
   amount: ReactNode
   caption?: ReactNode
@@ -40,16 +44,21 @@ export function Tile({
   amountClassName?: string
   size?: number
 }) {
+  const src = usableLogo(logo)
   const face = (
     <span
-      className="grid place-items-center rounded-full bg-card shadow-xs ring-1 ring-foreground/6 transition-transform group-hover/tile:scale-105"
+      className="grid place-items-center overflow-hidden rounded-full bg-card shadow-xs ring-1 ring-foreground/6 transition-transform group-hover/tile:scale-105"
       style={{ width: size - 12, height: size - 12 }}
     >
-      <IconC
-        aria-hidden
-        weight="duotone"
-        className="size-5 text-foreground/80"
-      />
+      {src ? (
+        <BankLogo src={src} />
+      ) : (
+        <IconC
+          aria-hidden
+          weight="duotone"
+          className="size-5 text-foreground/80"
+        />
+      )}
     </span>
   )
   return (

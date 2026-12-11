@@ -42,7 +42,7 @@ export default async function UsualSplitPage() {
     getSettings(),
     getAccountsWithBalances(),
   ])
-  const types = new Map(accounts.map((a) => [a.id, a.type]))
+  const types = new Map(accounts.map((a) => [a.id, { type: a.type, logo: a.logoUrl }]))
   const changes = pending.filter((p) => p.kind === "upsert" || p.kind === "remove")
   const myName = members.find((m) => m.id === you)?.name
   const waitingOnMe = changes.filter((p) => myName !== undefined && p.approvableBy.includes(myName)).length
@@ -148,7 +148,7 @@ function titleOf(v: unknown) {
 }
 
 /** One member's pay (or the shared lines): every line with what it funds. */
-function GroupCard({ group, types, fmt }: { group: Group; types: Map<number, AccountType>; fmt: MoneyFormat }) {
+function GroupCard({ group, types, fmt }: { group: Group; types: Map<number, { type: AccountType; logo: string | null }>; fmt: MoneyFormat }) {
   const money = (n: number) => formatMoney(n, fmt)
   return (
     <Card className={TIGHT}>
@@ -171,12 +171,12 @@ function GroupCard({ group, types, fmt }: { group: Group; types: Map<number, Acc
                 <FlowPair
                   from={
                     l.fromAccount
-                      ? { name: l.fromAccount, type: l.fromAccountId !== null ? types.get(l.fromAccountId) : null }
+                      ? { name: l.fromAccount, ...(l.fromAccountId !== null ? types.get(l.fromAccountId) : null) }
                       : { name: "Pay", kind: "pay" }
                   }
                   to={
                     l.toAccount
-                      ? { name: l.toAccount, type: l.toAccountId !== null ? types.get(l.toAccountId) : null }
+                      ? { name: l.toAccount, ...(l.toAccountId !== null ? types.get(l.toAccountId) : null) }
                       : { name: l.toAccountId === null ? "Paid out" : "Account", kind: l.toAccountId === null ? "out" : undefined }
                   }
                 />

@@ -53,7 +53,7 @@ export async function MyAllocationCard({
 }) {
   const money = (n: number) => formatMoney(Math.round(n), fmt)
   // cached for the request, so Home and Pays read the accounts once
-  const types = new Map((await getAccountsWithBalances()).map((x) => [x.id, x.type]))
+  const types = new Map((await getAccountsWithBalances()).map((x) => [x.id, { type: x.type, logo: x.logoUrl }]))
   const day = (iso: string) =>
     new Intl.DateTimeFormat(fmt.locale, {
       weekday: "short",
@@ -302,8 +302,8 @@ function Group({
   paced?: boolean
   /** "this pay" or "the month" */
   period: string
-  /** each account's type, for its icon */
-  types?: Map<number, AccountType>
+  /** each account's type and logo, for its icon */
+  types?: Map<number, { type: AccountType; logo: string | null }>
   money: (n: number) => string
 }) {
   return (
@@ -342,7 +342,7 @@ function Group({
                     from={{ name: "Pay", kind: "pay" }}
                     to={{
                       name: i.to,
-                      type: i.toAccountId !== null ? types?.get(i.toAccountId) : null,
+                      ...(i.toAccountId !== null ? types?.get(i.toAccountId) : null),
                     }}
                   />
                 )}

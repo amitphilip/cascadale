@@ -28,6 +28,7 @@ const EVERYDAY_SHOWN = 6
 const DEBT = new Set<AccountType>(["credit_card", "credit_line", "loan"])
 
 export type GlanceAccount = {
+  logoUrl: string | null
   id: number
   name: string
   type: AccountType
@@ -341,6 +342,7 @@ function AccountTiles({
           >
             <Tile
               icon={accountIcon(a.type)}
+              logo={a.logoUrl}
               name={a.name}
               amount={money(a.balance)}
               amountClassName={a.balance < 0 ? "text-destructive" : undefined}
