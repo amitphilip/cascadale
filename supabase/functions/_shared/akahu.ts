@@ -17,7 +17,7 @@ export type AkahuAccount = {
   formatted_account?: string
   status: "ACTIVE" | "INACTIVE"
   attributes: string[]
-  balance?: { currency: string; current: number; available?: number }
+  balance?: { currency: string; current: number; available?: number; limit?: number; overdrawn?: boolean }
   connection: { name: string; logo?: string }
   refreshed?: { transactions?: string }
 }

@@ -29,6 +29,10 @@ const DEBT = new Set<AccountType>(["credit_card", "credit_line", "loan"])
 
 export type GlanceAccount = {
   logoUrl: string | null
+  /** the bank's credit limit on a card or overdraft */
+  creditLimit: number | null
+  /** what the bank says is available to spend now */
+  bankAvailable: number | null
   id: number
   name: string
   type: AccountType
@@ -334,24 +338,65 @@ function AccountTiles({
 }) {
   return (
     <ul className={TILE_GRID}>
-      {accounts.map((a) => (
-        <li key={a.id} className="min-w-0">
-          <Link
-            href={`/spending/transactions?account=${a.id}`}
-            className={TILE}
-          >
-            <Tile
-              icon={accountIcon(a.type)}
-              logo={a.logoUrl}
-              name={a.name}
-              amount={money(a.balance)}
-              amountClassName={a.balance < 0 ? "text-destructive" : undefined}
-            />
-          </Link>
-        </li>
-      ))}
+      {accounts.map((a) => {
+        const room = roomOf(a)
+        return (
+          <li key={a.id} className="min-w-0">
+            <Link
+              href={`/spending/transactions?account=${a.id}`}
+              className={TILE}
+            >
+              <Tile
+                icon={accountIcon(a.type)}
+                logo={a.logoUrl}
+                name={a.name}
+                amount={money(a.balance)}
+                amountClassName={a.balance < 0 ? "text-destructive" : undefined}
+                caption={
+                  room
+                    ? `${money(room.left)} left of ${money(room.limit)}`
+                    : undefined
+                }
+                ring={
+                  room
+                    ? {
+                        value: room.used,
+                        max: room.limit,
+                        tone: room.tone,
+                        label: `${a.name}: ${money(room.used)} used of a ${money(room.limit)} limit, ${money(room.left)} left`,
+                      }
+                    : undefined
+                }
+              />
+            </Link>
+          </li>
+        )
+      })}
     </ul>
   )
+}
+
+/** Past these shares of a limit, its ring turns amber, then red. */
+const LIMIT_WARN = 0.7
+const LIMIT_HIGH = 0.9
+
+/**
+ * How much of a card's or overdraft's limit is used and what's left, when the bank gives a
+ * limit. What's left is the bank's available figure when it has one, as it counts holds.
+ */
+function roomOf(a: GlanceAccount) {
+  if (a.creditLimit === null || a.creditLimit <= 0) return null
+  const limit = a.creditLimit
+  const used = Math.max(0, -a.balance)
+  const left = Math.max(0, a.bankAvailable ?? limit - used)
+  const share = Math.min(1, (limit - left) / limit)
+  const tone: MeterTone =
+    share >= LIMIT_HIGH
+      ? "destructive"
+      : share >= LIMIT_WARN
+        ? "warning"
+        : "primary"
+  return { limit, used: limit - left, left, tone, share }
 }
 
 function BudgetTile({

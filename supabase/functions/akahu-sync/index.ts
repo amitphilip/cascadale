@@ -242,6 +242,8 @@ async function adoptAccounts(userId: string, akahuAccounts: AkahuAccount[]) {
           type: accountType(a.type),
           institution: a.connection.name,
           logo_url: a.connection.logo ?? null,
+          credit_limit: a.balance?.limit ?? null,
+          bank_available: a.balance?.available ?? null,
           akahu_id: a._id,
         })
       )
@@ -252,22 +254,48 @@ async function adoptAccounts(userId: string, akahuAccounts: AkahuAccount[]) {
   return { created, matched }
 }
 
-/** Keep each linked account's bank logo as Akahu has it, writing only what changed. */
-async function refreshLogos(userId: string, akahuAccounts: AkahuAccount[]) {
-  const logo = new Map(akahuAccounts.map((a) => [a._id, a.connection.logo ?? null]))
-  const accounts = await selectAll<{ id: number; akahuId: string; logoUrl: string | null }>((from, to) =>
+/**
+ * Keep what the bank says about each linked account as Akahu has it: its logo, its credit
+ * limit and what's available to spend. Writes only the accounts where something changed.
+ */
+async function refreshAccountDetails(userId: string, akahuAccounts: AkahuAccount[]) {
+  const num = (n: number | undefined) => (typeof n === "number" && Number.isFinite(n) ? n : null)
+  const fresh = new Map(
+    akahuAccounts.map((a) => [
+      a._id,
+      {
+        logo_url: a.connection.logo ?? null,
+        credit_limit: num(a.balance?.limit),
+        bank_available: num(a.balance?.available),
+      },
+    ])
+  )
+  const accounts = await selectAll<{
+    id: number
+    akahuId: string
+    logo_url: string | null
+    credit_limit: number | null
+    bank_available: number | null
+  }>((from, to) =>
     db
       .from("accounts")
-      .select("id, akahuId:akahu_id, logoUrl:logo_url")
+      .select("id, akahuId:akahu_id, logo_url, credit_limit, bank_available")
       .eq("user_id", userId)
       .not("akahu_id", "is", null)
       .order("id")
       .range(from, to)
   )
+  const same = (a: number | null, b: number | null) => (a === null ? b === null : b !== null && Number(a) === b)
   for (const a of accounts) {
-    if (!logo.has(a.akahuId)) continue
-    const next = logo.get(a.akahuId)!
-    if (next !== a.logoUrl) await must(db.from("accounts").update({ logo_url: next }).eq("id", a.id))
+    const next = fresh.get(a.akahuId)
+    if (!next) continue
+    if (
+      next.logo_url === a.logo_url &&
+      same(a.credit_limit, next.credit_limit) &&
+      same(a.bank_available, next.bank_available)
+    )
+      continue
+    await must(db.from("accounts").update(next).eq("id", a.id))
   }
 }
 
@@ -312,7 +340,7 @@ async function syncUser(userId: string, runBy: RunBy, onlyAccountId?: number) {
     account.akahuId = moved._id
   }
 
-  await refreshLogos(userId, akahuAccounts)
+  await refreshAccountDetails(userId, akahuAccounts)
 
   const rules = await selectAll<RuleLike>((from, to) =>
     db
