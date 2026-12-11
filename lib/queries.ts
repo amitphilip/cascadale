@@ -58,13 +58,16 @@ export const getAccountsWithBalances = cache(async function getAccountsWithBalan
       last_date: string | null
     }[]
   >((await db()).rpc("accounts_with_balances"))
-  // interest rates aren't in the balances function, so read them alongside
-  const rates = new Map(
-    (
-      await must<{ id: number; interest_rate: number | null }[]>(
-        (await db()).from("accounts").select("id, interest_rate")
-      )
-    ).map((r) => [r.id, r.interest_rate === null ? null : Number(r.interest_rate)])
+  // interest rates and logos aren't in the balances function, so read them alongside
+  const client = await db()
+  const [extra, logoRows] = await Promise.all([
+    must<{ id: number; interest_rate: number | null }[]>(client.from("accounts").select("id, interest_rate")),
+    // logos are a nicety: if they can't be read (as before the column exists), go without
+    client.from("accounts").select("id, logo_url"),
+  ])
+  const rates = new Map(extra.map((r) => [r.id, r.interest_rate === null ? null : Number(r.interest_rate)]))
+  const logos = new Map(
+    ((logoRows.data ?? []) as { id: number; logo_url: string | null }[]).map((r) => [r.id, r.logo_url])
   )
   return rows.map((r) => ({
     id: r.id,
@@ -77,6 +80,8 @@ export const getAccountsWithBalances = cache(async function getAccountsWithBalan
     txCount: r.tx_count,
     lastDate: r.last_date,
     interestRate: rates.get(r.id) ?? null,
+    /** the bank's logo, for accounts linked through Akahu */
+    logoUrl: logos.get(r.id) ?? null,
     balance:
       Math.round((Number(r.opening_balance) + Number(r.tx_total)) * 100) / 100,
   }))

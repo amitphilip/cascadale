@@ -241,6 +241,7 @@ async function adoptAccounts(userId: string, akahuAccounts: AkahuAccount[]) {
           name: a.name,
           type: accountType(a.type),
           institution: a.connection.name,
+          logo_url: a.connection.logo ?? null,
           akahu_id: a._id,
         })
       )
@@ -249,6 +250,25 @@ async function adoptAccounts(userId: string, akahuAccounts: AkahuAccount[]) {
     claimed.add(a._id)
   }
   return { created, matched }
+}
+
+/** Keep each linked account's bank logo as Akahu has it, writing only what changed. */
+async function refreshLogos(userId: string, akahuAccounts: AkahuAccount[]) {
+  const logo = new Map(akahuAccounts.map((a) => [a._id, a.connection.logo ?? null]))
+  const accounts = await selectAll<{ id: number; akahuId: string; logoUrl: string | null }>((from, to) =>
+    db
+      .from("accounts")
+      .select("id, akahuId:akahu_id, logoUrl:logo_url")
+      .eq("user_id", userId)
+      .not("akahu_id", "is", null)
+      .order("id")
+      .range(from, to)
+  )
+  for (const a of accounts) {
+    if (!logo.has(a.akahuId)) continue
+    const next = logo.get(a.akahuId)!
+    if (next !== a.logoUrl) await must(db.from("accounts").update({ logo_url: next }).eq("id", a.id))
+  }
 }
 
 /**
@@ -291,6 +311,8 @@ async function syncUser(userId: string, runBy: RunBy, onlyAccountId?: number) {
     )
     account.akahuId = moved._id
   }
+
+  await refreshLogos(userId, akahuAccounts)
 
   const rules = await selectAll<RuleLike>((from, to) =>
     db

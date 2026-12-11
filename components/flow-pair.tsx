@@ -6,6 +6,7 @@ import {
 } from "@phosphor-icons/react/ssr"
 import type { Icon } from "@phosphor-icons/react"
 
+import { BankLogo, usableLogo } from "@/components/bank-logo"
 import { accountIcon } from "@/components/money-icons"
 import type { AccountType } from "@/lib/db/schema"
 import { cn } from "@/lib/utils"
@@ -14,6 +15,8 @@ import { cn } from "@/lib/utils"
 export type FlowEnd = {
   name: string
   type?: AccountType | null
+  /** the bank's logo, shown in place of the icon */
+  logo?: string | null
   kind?: "pay" | "out"
 }
 
@@ -24,15 +27,20 @@ function iconOf(end: FlowEnd): Icon {
 }
 
 function End({ end }: { end: FlowEnd }) {
+  const src = usableLogo(end.logo)
   return (
     <span className="flex min-w-0 items-center gap-1.5">
-      <span className="grid size-6 shrink-0 place-items-center rounded-full bg-card shadow-xs ring-1 ring-foreground/8">
+      <span className="grid size-6 shrink-0 place-items-center overflow-hidden rounded-full bg-card shadow-xs ring-1 ring-foreground/8">
         {/* the icon is one of a fixed set, picked by the end's kind */}
-        {createElement(iconOf(end), {
-          "aria-hidden": true,
-          weight: "duotone",
-          className: "size-3.5 text-foreground/75",
-        })}
+        {src ? (
+          <BankLogo src={src} />
+        ) : (
+          createElement(iconOf(end), {
+            "aria-hidden": true,
+            weight: "duotone",
+            className: "size-3.5 text-foreground/75",
+          })
+        )}
       </span>
       <span className="truncate">{end.name}</span>
     </span>
