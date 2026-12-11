@@ -60,14 +60,21 @@ export const getAccountsWithBalances = cache(async function getAccountsWithBalan
   >((await db()).rpc("accounts_with_balances"))
   // interest rates and logos aren't in the balances function, so read them alongside
   const client = await db()
-  const [extra, logoRows] = await Promise.all([
+  const [extra, logoRows, limitRows] = await Promise.all([
     must<{ id: number; interest_rate: number | null }[]>(client.from("accounts").select("id, interest_rate")),
-    // logos are a nicety: if they can't be read (as before the column exists), go without
+    // logos and limits are niceties: if they can't be read (as before a column exists), go without
     client.from("accounts").select("id, logo_url"),
+    client.from("accounts").select("id, credit_limit, bank_available"),
   ])
   const rates = new Map(extra.map((r) => [r.id, r.interest_rate === null ? null : Number(r.interest_rate)]))
   const logos = new Map(
     ((logoRows.data ?? []) as { id: number; logo_url: string | null }[]).map((r) => [r.id, r.logo_url])
+  )
+  const num = (n: number | string | null) => (n === null ? null : Number(n))
+  const limits = new Map(
+    (
+      (limitRows.data ?? []) as { id: number; credit_limit: number | null; bank_available: number | null }[]
+    ).map((r) => [r.id, { limit: num(r.credit_limit), available: num(r.bank_available) }])
   )
   return rows.map((r) => ({
     id: r.id,
@@ -82,6 +89,10 @@ export const getAccountsWithBalances = cache(async function getAccountsWithBalan
     interestRate: rates.get(r.id) ?? null,
     /** the bank's logo, for accounts linked through Akahu */
     logoUrl: logos.get(r.id) ?? null,
+    /** the bank's credit limit on a card or overdraft, from Akahu */
+    creditLimit: limits.get(r.id)?.limit ?? null,
+    /** what the bank says is available to spend now, from Akahu */
+    bankAvailable: limits.get(r.id)?.available ?? null,
     balance:
       Math.round((Number(r.opening_balance) + Number(r.tx_total)) * 100) / 100,
   }))
