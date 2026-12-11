@@ -2,7 +2,7 @@ import { z } from "zod"
 
 /**
  * - read: only reads
- * - memory: the household's memory and messages (open items, context, partner messages, the
+ * - memory: the household's memory and messages (open items, context, questions, the
  *   check-in's record): no confirmation needed, though anything about the other member waits
  *   for them
  * - action: changes your finances; Claude confirms each one with the member first

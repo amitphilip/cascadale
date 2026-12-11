@@ -105,7 +105,7 @@ export async function loadPlanInputs() {
           nextDate: s.nextDate,
           account: accountName.get(s.accountId) ?? null,
           accountId: s.accountId,
-          /** confirmed: a person set it (set_income_source); detected: found from the transactions */
+          /** confirmed: a person set it (save_income_source); detected: found from the transactions */
           origin: s.source?.origin ?? ("detected" as const),
           /** confirmed as the member's main pay: their pay cycle runs on it */
           isMainPay: s.source?.isMainPay ?? false,

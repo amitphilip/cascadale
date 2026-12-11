@@ -35,6 +35,8 @@ export const PlanItemFields = z.object({
   matchKeys: z.array(z.string().trim().min(1)).max(20).optional().describe('What pays it, for plan_vs_actual: merchant keys, or "to:<accountId>" for a transfer'),
   categoryId: z.number().int().positive().nullable().optional(),
   oneOffId: z.number().int().positive().nullable().optional(),
+  recurringPaymentId: z.number().int().positive().nullable().optional().describe("The recurring payment this line pays for (purpose recurring)"),
+  goalId: z.number().int().positive().nullable().optional().describe("The goal this line saves towards or pays down (purpose goal)"),
 })
 export type PlanItemInput = z.infer<typeof PlanItemFields>
 
@@ -54,6 +56,8 @@ type ItemValues = {
   matchKeys: string[]
   categoryId: number | null
   oneOffId: number | null
+  recurringPaymentId?: number | null
+  goalId?: number | null
 }
 
 const values = (i: PlanItem): ItemValues => ({
@@ -71,6 +75,8 @@ const values = (i: PlanItem): ItemValues => ({
   matchKeys: i.matchKeys ?? [],
   categoryId: i.categoryId,
   oneOffId: i.oneOffId,
+  recurringPaymentId: i.recurringPaymentId ?? null,
+  goalId: i.goalId ?? null,
 })
 
 export type Who = { askedBy: string | null; madeBy: ChangeMaker; reason: string }
@@ -214,7 +220,7 @@ const PENDING_COLUMNS =
 
 /**
  * Propose adding (no id) or changing a plan item. Fields left out of a change keep their
- * value. Nothing changes until a member approves it (approve_change).
+ * value. Nothing changes until a member approves it (an approval question, answered with answer_question).
  */
 export async function proposeUpsert(
   input: Partial<PlanItemInput> & { id?: number | null },
@@ -243,6 +249,8 @@ export async function proposeUpsert(
     matchKeys: pick("matchKeys", input.matchKeys, []),
     categoryId: pick("categoryId", input.categoryId, null),
     oneOffId: pick("oneOffId", input.oneOffId, null),
+    recurringPaymentId: pick("recurringPaymentId", input.recurringPaymentId, null),
+    goalId: pick("goalId", input.goalId, null),
   }
   if (!merged.title) throw new Error("A new plan item needs a title")
   if (!merged.purpose) throw new Error("A new plan item needs a purpose")
@@ -268,7 +276,8 @@ export async function proposeUpsert(
       .single()
   )
   await logChange({ entity: "pending", entityId: row.id, action: "propose", who, before: was, after: item })
-  return { pending: await describePending(row), overriddenRules: conflicts }
+  const question = await askApproval(row, `${existing ? "Change" : "Add"} ${item.title}`, who)
+  return { pending: await describePending(row), overriddenRules: conflicts, question }
 }
 
 /** Propose removing a plan item (a soft delete: its history stays). */
@@ -296,7 +305,8 @@ export async function proposeRemove(id: number, who: Who) {
       .single()
   )
   await logChange({ entity: "pending", entityId: row.id, action: "propose", who, before: was, after: null })
-  return { pending: await describePending(row) }
+  const question = await askApproval(row, `Remove ${was.title}`, who)
+  return { pending: await describePending(row), question }
 }
 
 /** A pending change with names, and who can approve it. */
@@ -388,6 +398,8 @@ export async function approveChange(id: number, memberId: string, madeBy: Change
       end_date: p.endDate,
       target: p.target,
       match_keys: p.matchKeys,
+      recurring_payment_id: p.recurringPaymentId ?? null,
+      goal_id: p.goalId ?? null,
       updated_at: new Date().toISOString(),
     }
     if (planItemId) {
@@ -437,6 +449,33 @@ export async function approveChange(id: number, memberId: string, madeBy: Change
   })
   await settleMessages(id, "approved", m.id)
   return { approved: await describePending(decided), planItemId, incomeSourceId }
+}
+
+/**
+ * Ask whoever can approve a pending change (its owner, or either member when it's shared), as
+ * a question in their inbox: they approve or reject it there or with Claude. Best effort: the
+ * change stands without it. Returns the question's id.
+ */
+/** Put an approval question about a pending change in the approver's inbox (both members when it's shared). Best effort. */
+export async function askApproval(row: PendingChange, what: string, who: Who) {
+  try {
+    const { askQuestion } = await import("@/lib/questions")
+    const q = await askQuestion(
+      {
+        toMemberId: row.shared ? null : row.approverId,
+        kind: "approval",
+        question: `Approve: ${what}`.slice(0, 300),
+        detail: who.reason,
+        refType: "pending_change",
+        refId: row.id,
+      },
+      { askedVia: who.madeBy === "claude" ? "claude" : "member", askedBy: who.askedBy }
+    )
+    return q.id
+  } catch (err) {
+    console.error("approval question", err)
+    return null
+  }
 }
 
 /** A decided change's messages to the partner have done their job. Best effort. */

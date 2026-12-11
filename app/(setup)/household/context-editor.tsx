@@ -226,10 +226,8 @@ function AddEntry({
 }) {
   const { pending, execute } = useServerAction()
   const [open, setOpen] = useState(false)
-  const [bucket, setBucket] = useState<ContextBucket>(aboutMemberId === null ? "standing_rules" : "profiles")
+  const [bucket, setBucket] = useState<ContextBucket>(aboutMemberId === null ? "standing_rules" : "preferences")
   const [content, setContent] = useState("")
-  const [target, setTarget] = useState("")
-  const [targetDate, setTargetDate] = useState("")
   const info = buckets.find((b) => b.bucket === bucket)
   const items = buckets.map((b) => ({ value: b.bucket, label: b.label }))
 
@@ -247,21 +245,12 @@ function AddEntry({
       className="grid max-w-xl gap-4"
       onSubmit={(e) => {
         e.preventDefault()
-        const goal = bucket === "goals"
         execute(
-          () =>
-            saveEntry({
-              bucket,
-              aboutMemberId,
-              content,
-              ...(goal && { target: target ? Number(target) : null, targetDate: targetDate || null }),
-            }),
+          () => saveEntry({ bucket, aboutMemberId, content }),
           {
             success: mine ? "Added" : `Sent to ${partnerName} to confirm`,
             onSuccess: () => {
               setContent("")
-              setTarget("")
-              setTargetDate("")
               setOpen(false)
             },
           }
@@ -294,30 +283,6 @@ function AddEntry({
             placeholder={info ? `e.g. ${info.example}` : undefined}
           />
         </Field>
-        {bucket === "goals" && (
-          <div className="flex flex-wrap gap-4">
-            <Field className="w-40">
-              <FieldLabel htmlFor={`target-${aboutMemberId ?? "family"}`}>Target</FieldLabel>
-              <Input
-                id={`target-${aboutMemberId ?? "family"}`}
-                type="number"
-                inputMode="decimal"
-                min={0}
-                value={target}
-                onChange={(e) => setTarget(e.target.value)}
-              />
-            </Field>
-            <Field className="w-44">
-              <FieldLabel htmlFor={`date-${aboutMemberId ?? "family"}`}>By</FieldLabel>
-              <Input
-                id={`date-${aboutMemberId ?? "family"}`}
-                type="date"
-                value={targetDate}
-                onChange={(e) => setTargetDate(e.target.value)}
-              />
-            </Field>
-          </div>
-        )}
       </FieldGroup>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" size="sm" disabled={pending || !content.trim()}>

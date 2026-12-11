@@ -22,10 +22,10 @@ import { todayLocal } from "@/supabase/functions/_shared/akahu"
 
 // Income sources and classifications from the database, the income model everything that
 // runs on income reads (lib/plan-inputs.ts, lib/budget-percent.ts), and the writes behind
-// the MCP tools: set_income_source, end_income_source, classify_income_transaction.
+// the MCP tools: save_income_source, classify_income_transaction.
 //
 // Who can change what: a member's own income changes straight away; the other member's waits
-// as a pending change for them to approve (approve_change), as plan items do. A one-off
+// as a pending change for them to approve (an approval question), as plan items do. A one-off
 // classification of a payment that isn't anyone's regular pay is applied straight away, since
 // it can't take a pay away. Every change is logged in plan_changes with who asked, why, and
 // the values before and after.
@@ -357,7 +357,7 @@ async function propose(
   memberId: string,
   who: IncomeWho
 ) {
-  const { describePendingChange } = await import("@/lib/planning/plan-edit")
+  const { askApproval, describePendingChange } = await import("@/lib/planning/plan-edit")
   const row = await must<{ id: number }>(
     (await getDb())
       .from("pending_plan_changes")
@@ -377,7 +377,10 @@ async function propose(
       .single()
   )
   await logIncome({ entity: "pending", entityId: row.id, action: "propose", who, before, after: payload })
-  return describePendingChange(row.id)
+  const pending = await describePendingChange(row.id)
+  const what = { income_set: "a change to your income", income_end: "ending one of your income sources", income_classify: "how one of your payments is classified" }[kind]
+  const question = await askApproval(pending, what, { askedBy: who.askedBy, madeBy: who.madeBy, reason: who.reason })
+  return { ...pending, question }
 }
 
 /** What changes to say after a change applies. */
@@ -390,11 +393,11 @@ async function applied<T>(memberId: string | null, before: Awaited<ReturnType<ty
     before,
     after,
     shortTermStale: before?.payCycle?.start !== after?.payCycle?.start || before?.payCycle?.mainPay !== after?.payCycle?.mainPay,
-    note: "Projected income, the pays still due, Home's month, the pay cycle, percentage budgets and what_if now run on this. Look at the member's short-term allocation again (get_short_term) if their pay or cycle moved.",
+    note: "Projected income, the pays still due, Home's month, the pay cycle, percentage budgets and what_if now run on this. Look at the member's pay allocation again (get_allocation) if their pay or cycle moved.",
   }
 }
 
-/** set_income_source: confirm a source, or change one. */
+/** save_income_source: confirm a source, or change one. */
 export async function setIncomeSource(input: SetIncomeInput, who: IncomeWho) {
   needReason(who.reason)
   let id = input.id ?? null
@@ -416,13 +419,13 @@ export async function setIncomeSource(input: SetIncomeInput, who: IncomeWho) {
   const reason = who.reason.trim()
   if (!(await applies(v.memberId))) {
     const pending = await propose("income_set", { ...v, id }, was, id, v.memberId!, { ...who, reason })
-    return { applied: false as const, pending, note: `${await nameOf(v.memberId)}'s income changes only once ${await nameOf(v.memberId)} approves it (approve_change, in their own session).` }
+    return { applied: false as const, pending, note: `${await nameOf(v.memberId)}'s income changes only once ${await nameOf(v.memberId)} approves it (an approval question, answered in their own session).` }
   }
   const before = await incomeSnapshot(v.memberId)
   return applied(v.memberId, before, await applySet(v, id, { ...who, reason }))
 }
 
-/** end_income_source: a source stops from a date; it's kept as history. */
+/** save_income_source with end: a source stops from a date; it's kept as history. */
 export async function endIncomeSource(id: number, effectiveTo: string, who: IncomeWho) {
   needReason(who.reason)
   const was = await sourceRow(id)
@@ -430,7 +433,7 @@ export async function endIncomeSource(id: number, effectiveTo: string, who: Inco
   const reason = who.reason.trim()
   if (!(await applies(was.memberId))) {
     const pending = await propose("income_end", { id, effectiveTo }, values(was), id, was.memberId!, { ...who, reason })
-    return { applied: false as const, pending, note: `${await nameOf(was.memberId)} approves it (approve_change, in their own session).` }
+    return { applied: false as const, pending, note: `${await nameOf(was.memberId)} approves it (an approval question, answered in their own session).` }
   }
   const before = await incomeSnapshot(was.memberId)
   return applied(was.memberId, before, await applyEnd(id, effectiveTo, { ...who, reason }))
@@ -459,7 +462,7 @@ export async function classifyIncomeTransaction(transactionId: number, as: Class
     return {
       applied: false as const,
       pending,
-      note: `It's one of ${await nameOf(target)}'s regular pays as things stand, so ${await nameOf(target)} approves it (approve_change, in their own session).`,
+      note: `It's one of ${await nameOf(target)}'s regular pays as things stand, so ${await nameOf(target)} approves it (an approval question, answered in their own session).`,
     }
   }
   const before = await incomeSnapshot(target)
@@ -467,7 +470,7 @@ export async function classifyIncomeTransaction(transactionId: number, as: Class
   return applied(target, before, { ...saved, transaction: description, key: counterpartyKey(tx.description) })
 }
 
-/** Apply an approved pending income change (approve_change calls this). */
+/** Apply an approved pending income change (approving its question calls this). */
 export async function applyPendingIncome(row: {
   kind: string
   payload: unknown
