@@ -22,7 +22,7 @@ describe("uncategorizedTodos", () => {
     expect([...todos.entries()]).toEqual([
       [
         "uncategorized:blue bottle",
-        'Categorise POS 1234 BLUE BOTTLE #22 — 2 synced txns (-12.50) have no category, so budgets miss them — ask which category, then categorize_merchant "blue bottle".',
+        'Categorise POS 1234 BLUE BOTTLE #22 — 2 synced txns (-12.50) have no category, so budgets miss them — ask which category, then categorize merchantKey "blue bottle".',
       ],
     ])
   })

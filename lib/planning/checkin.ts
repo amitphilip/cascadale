@@ -5,6 +5,7 @@ import { coaching, spokenBrief, suggestedLines, suggestion, type Flexible } from
 import { loadDataHealth } from "@/lib/data-health"
 import { getDb, getUserId } from "@/lib/db"
 import { formatDate, formatMonth, formatMoney } from "@/lib/format"
+import { listGoals } from "@/lib/goals"
 import { getContext } from "@/lib/household/context"
 import { listMessages, partnerOf, sendMessage } from "@/lib/household/messages"
 import { loadMonthFigures } from "@/lib/month"
@@ -79,17 +80,18 @@ export async function loadCheckIn(opts: { memberId?: string | null; notifyPartne
   const day = (iso: string) => formatDate(iso, fmt.locale)
   const own = member.id === you
 
-  const [month, accounts, last, history, pending, messages, context, items, partner, health] = await Promise.all([
+  const [month, accounts, last, history, pending, messages, context, items, partner, health, setGoals] = await Promise.all([
     loadMonthFigures({ inputs: p.basis.inputs }),
     householdAccounts(),
     lastCheckIn(member.id),
     listShortTerms(member.id, 6),
     listPending("pending"),
     listMessages({ memberId: member.id }),
-    getContext({ buckets: ["goals", "profiles", "coaching_style", "preferences"] }),
+    getContext({ buckets: ["preferences"] }),
     openNotes(),
     partnerOf(member.id).catch(() => null),
     loadDataHealth(),
+    listGoals(),
   ])
 
   // ── Cash flow and spare: the household's month, as Home shows it ──
@@ -307,6 +309,20 @@ export async function loadCheckIn(opts: { memberId?: string | null; notifyPartne
     coaching: {
       ...coach,
       goals,
+      // the goals the household has set, short and long term, with where each stands
+      householdGoals: setGoals
+        .filter((g) => g.ownerMemberId === null || g.ownerMemberId === member.id)
+        .map((g) => ({
+          name: g.name,
+          horizon: g.horizon,
+          kind: g.kind,
+          forWhom: g.forWhom,
+          target: g.target,
+          targetDate: g.targetDate,
+          current: g.current,
+          toGo: g.toGo,
+          perMonth: g.perMonth,
+        })),
       trends,
       lastPay: lastPay && { cycleStart: lastPay.cycleStart, status: lastPay.status, flagged: lastPay.flagged },
     },

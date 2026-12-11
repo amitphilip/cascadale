@@ -49,7 +49,7 @@ export function uncategorizedTodos(
   for (const g of sorted.slice(0, MAX_MERCHANT_TODOS)) {
     todos.set(
       UNCATEGORIZED_REF + g.key,
-      `Categorise ${short(g.example)} — ${txns(g.count)} (${money(g.total)}) have no category, so budgets miss them — ask which category, then categorize_merchant "${g.key}".`
+      `Categorise ${short(g.example)} — ${txns(g.count)} (${money(g.total)}) have no category, so budgets miss them — ask which category, then categorize merchantKey "${g.key}".`
     )
   }
   const rest = sorted.slice(MAX_MERCHANT_TODOS)
@@ -58,7 +58,7 @@ export function uncategorizedTodos(
     const total = rest.reduce((s, g) => s + g.total, 0)
     todos.set(
       REST_REF,
-      `Categorise ${rest.length} more merchants — ${txns(count)} (${money(total)}) have no category — go through get_review_queue with them, biggest first.`
+      `Categorise ${rest.length} more merchants — ${txns(count)} (${money(total)}) have no category — go through get_categorisation with them, biggest first.`
     )
   }
   return todos

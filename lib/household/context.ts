@@ -10,6 +10,7 @@ import {
   checkRoom,
   entryStatus,
   oneLine,
+  type AnyBucket,
   type ContextBucket,
   type ContextStatus,
 } from "@/lib/household/buckets"
@@ -25,7 +26,7 @@ import { todayLocal } from "@/supabase/functions/_shared/akahu"
 
 export type ContextEntry = {
   id: number
-  bucket: ContextBucket
+  bucket: AnyBucket
   /** who it's about; null for the whole family */
   aboutMemberId: string | null
   content: string
@@ -154,8 +155,11 @@ export async function saveContextEntry(input: ContextInput, actorId?: string) {
   const n = await names()
   const was = input.id ? await entry(input.id) : null
   if (was?.status === "retired") throw new Error("That entry is retired: add a new one instead")
-  const bucket = input.bucket ?? was?.bucket
-  if (!bucket || !CONTEXT_BUCKETS.includes(bucket)) throw new Error("Choose a bucket")
+  const chosen = input.bucket ?? was?.bucket
+  if (!chosen || !(CONTEXT_BUCKETS as readonly string[]).includes(chosen)) {
+    throw new Error(`Choose a bucket: ${CONTEXT_BUCKETS.join(", ")}. Goals have their own place (save_goal).`)
+  }
+  const bucket = chosen as ContextBucket
   const about = input.aboutMemberId !== undefined ? input.aboutMemberId : (was?.aboutMemberId ?? null)
   if (about !== null && !n.members.some((m) => m.id === about)) throw new Error("No such household member")
   const content = oneLine(input.content ?? was?.content ?? "")
@@ -223,7 +227,7 @@ export async function retireContextEntry(id: number, reason: string, actorId?: s
   const n = await names()
   if (!canSettle(e.aboutMemberId, actor) && e.addedBy !== actor) {
     throw new Error(
-      `This entry is about ${n.about(e.aboutMemberId)}: only they can retire it. Send them a partner message instead.`
+      `This entry is about ${n.about(e.aboutMemberId)}: only they can retire it. Ask them instead (ask_question).`
     )
   }
   const why = reason.trim()

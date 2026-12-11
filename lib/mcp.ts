@@ -19,29 +19,15 @@ export const MCP_RESOURCES = {
   tools: "/api/mcp",
 } as const
 
-/**
- * Old tool names kept working for one release after the move to pay allocations, each
- * pointing at the tool it now is. Remove in the release after.
- */
-export const TOOL_ALIASES: Record<string, string> = {
-  get_short_term: "get_allocation",
-  set_short_term: "agree_allocation",
-  preview_short_term: "preview_allocation",
-}
-
 function instructions() {
   const actions = TOOLS.filter((t) => t.access === "action").map((t) => t.name)
-  return `Cascadale is the household's budgeting app: bank accounts synced hourly from Akahu, transactions, categories and budgets, recurring payments, one-off payments, a shared plan, each pay's allocation, the household's context and goals, messages between the two members, net worth, and open items. These tools read that data and act on it directly, through the same services and database as the website. Cascadale keeps the data, the rules and the figures; you make the judgement calls, including the planning.
+  return `Cascadale is the household's budgeting app: bank accounts synced hourly from Akahu, and the household's categories, budgets, recurring payments, one-offs, goals, pay allocations and questions. Cascadale keeps the data and the figures; you make the judgement calls.
 
 ${ROLE}
 
 ${PRACTICE}
 
-Using these tools:
-- get_checkin is the pay check-in in one call; get_briefing is the widest overview; get_context is who the household is and what it's working towards; get_inbox is what Home shows them to do; get_system_guide explains this household's setup for planning; the other read tools answer specific questions.
-- These tools change the household's real finances: ${actions.join(", ")}. Confirm with the member before calling one, and tell them what changed from the tool's result. Open items, the household context and partner messages are the household's memory and need no confirmation, though anything about the other member waits for them.
-- In voice or chat, answer in a few plain sentences: the verdict or number first, then what to do. Offer detail rather than reading out lists.
-- Every response carries the household's currency and locale; amounts are in that currency. Transaction amounts are signed: negative is money out.`
+These change real data: ${actions.join(", ")}. Confirm each with the member first, then say what changed.`
 }
 
 function json(value: unknown) {
@@ -58,9 +44,9 @@ function failure(err: unknown) {
   return { ...json({ error: message }), isError: true }
 }
 
-function register(server: McpServer, t: Tool, name = t.name) {
+function register(server: McpServer, t: Tool) {
   server.registerTool(
-    name,
+    t.name,
     {
       title: t.title,
       description: t.description,
@@ -97,16 +83,10 @@ function serverMeta(origin: string) {
 /** Cascadale: every read, memory and action tool. */
 export function createToolsServer(origin: string) {
   const server = new McpServer(
-    { name: "cascadale", title: "Cascadale", version: "0.4.0", ...serverMeta(origin) },
+    { name: "cascadale", title: "Cascadale", version: "0.5.0", ...serverMeta(origin) },
     { instructions: instructions() }
   )
   for (const t of TOOLS) register(server, t)
-  const byName = new Map(TOOLS.map((t) => [t.name, t]))
-  for (const [alias, target] of Object.entries(TOOL_ALIASES)) {
-    const t = byName.get(target)
-    if (!t || byName.has(alias)) continue
-    register(server, { ...t, description: `Old name for ${target}, kept for one release: use ${target}. ${t.description}` }, alias)
-  }
   return server
 }
 

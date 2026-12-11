@@ -270,7 +270,7 @@ export type IncomeSourceView = {
   member: string
   accountId: number
   account: string | null
-  /** what its transactions carry, normalised (set_income_source's matchKey) */
+  /** what its transactions carry, normalised (save_income_source's matchKey) */
   matchKey: string
   /** a real description, for display */
   name: string
@@ -497,12 +497,12 @@ export function incomeWarnings(input: {
       const before = median(paid.slice(-4, -1).map((o) => o.amount))
       if (before > 0 && Math.abs(last / before - 1) > PAY_CHANGE)
         out.push(
-          `${who} pay ${v.name} came in at ${money(last)}, against ${money(before)} before: more than ${PAY_CHANGE * 100}% different. Ask ${v.member} before planning on it, then confirm it with set_income_source`
+          `${who} pay ${v.name} came in at ${money(last)}, against ${money(before)} before: more than ${PAY_CHANGE * 100}% different. Ask ${v.member} before planning on it, then confirm it with save_income_source`
         )
     }
     const names = new Set(s.schedule.length ? [counterpartyKey(s.example)] : [])
     if (v.origin === "detected" && s.counterparty && names.size && !names.has(s.counterparty))
-      out.push(`${who} pay now comes in as "${s.example}" (it was ${s.counterparty}). Ask ${v.member} whether it's the same pay, then confirm it with set_income_source`)
+      out.push(`${who} pay now comes in as "${s.example}" (it was ${s.counterparty}). Ask ${v.member} whether it's the same pay, then confirm it with save_income_source`)
     for (const e of s.extras) {
       if (counterpartyKey(e.description) === s.counterparty || daysBetween(e.date, today) > RECENT_EXTRA_DAYS) continue
       if (input.views.some((x) => x.extras.some((y) => y.transactionIds.some((id) => e.ids.includes(id)) && y.classified))) continue

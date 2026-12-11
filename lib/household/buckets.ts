@@ -1,17 +1,12 @@
 // The household context's buckets and the rules for keeping them: pure, so the tools, the
 // app and the tests agree. The data is in household_context (see its migration).
 
-export const CONTEXT_BUCKETS = [
-  "standing_rules",
-  "pay_allocations",
-  "profiles",
-  "goals",
-  "coaching_style",
-  "partner_messages",
-  "preferences",
-  "key_dates",
-] as const
+export const CONTEXT_BUCKETS = ["standing_rules", "preferences", "key_dates"] as const
 export type ContextBucket = (typeof CONTEXT_BUCKETS)[number]
+
+/** Buckets entries used to be kept in, before goals got their own table and the rest became
+ *  preferences: retired entries may still carry them. */
+export type AnyBucket = ContextBucket | "goals" | "pay_allocations" | "profiles" | "coaching_style" | "partner_messages"
 
 /** What each bucket holds, for the tools and the page. */
 export const BUCKET_INFO: Record<ContextBucket, { label: string; holds: string; example: string }> = {
@@ -20,35 +15,10 @@ export const BUCKET_INFO: Record<ContextBucket, { label: string; holds: string; 
     holds: "Who pays for what, how costs are split, and rules the money follows",
     example: "Mary pays the school fees",
   },
-  pay_allocations: {
-    label: "Pay allocations",
-    holds: "How each member's pay is usually split",
-    example: "Amit's pay: mortgage share first, then the Joint paydown",
-  },
-  profiles: {
-    label: "Profiles",
-    holds: "A short, constructive profile of each person: strengths, how they decide, what motivates them, what they find hard",
-    example: "Plans ahead and likes to see the numbers before agreeing",
-  },
-  goals: {
-    label: "Goals",
-    holds: "The household's financial goals, with targets and dates, and how we want our money to feel",
-    example: "Clear the Joint account by June",
-  },
-  coaching_style: {
-    label: "Coaching style",
-    holds: "How check-ins should coach",
-    example: "Celebrate wins; one next step after a slip",
-  },
-  partner_messages: {
-    label: "Partner messages",
-    holds: "How and when to pass items to the other member",
-    example: "Batch approvals for Mary into her payday check-in",
-  },
   preferences: {
     label: "Preferences",
-    holds: "How each person likes things handled",
-    example: "Round transfers to the nearest $5",
+    holds: "How each person likes things handled, coached and asked",
+    example: "Celebrate wins; one next step after a slip",
   },
   key_dates: {
     label: "Key dates",

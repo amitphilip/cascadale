@@ -152,8 +152,8 @@ describe("household context buckets", () => {
   })
 
   it("keeps buckets small and entries to one line", () => {
-    expect(() => checkRoom(BUCKET_LIMIT - 1, "goals", "Family")).not.toThrow()
-    expect(() => checkRoom(BUCKET_LIMIT, "goals", "Family")).toThrow(/already has/)
+    expect(() => checkRoom(BUCKET_LIMIT - 1, "preferences", "Family")).not.toThrow()
+    expect(() => checkRoom(BUCKET_LIMIT, "preferences", "Family")).toThrow(/already has/)
     expect(oneLine("  Plans   ahead\nand likes numbers ")).toBe("Plans ahead and likes numbers")
     expect(() => oneLine(" ")).toThrow()
     expect(() => oneLine("x".repeat(ENTRY_MAX + 1))).toThrow()

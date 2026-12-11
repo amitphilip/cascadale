@@ -73,7 +73,7 @@ export type PaySource = {
   monthly: number
   lastDate: string | null
   nextDate: string | null
-  /** confirmed as the member's main pay (set_income_source): the cycle runs on it */
+  /** confirmed as the member's main pay (save_income_source): the cycle runs on it */
   isMainPay?: boolean
 }
 

@@ -178,7 +178,7 @@ export async function loadPlanVsActual(months: number, plan?: Awaited<ReturnType
     standingRules(),
     getPeople(),
   ])
-  if (!current) throw new Error("There's no plan yet: add plan items with upsert_plan_item.")
+  if (!current) throw new Error("There's no plan yet: propose usual-split lines with change_usual_split.")
   const holder = new Map(accounts.map((a) => [a.id, a.holderId]))
   const nameOf = new Map(people.map((p) => [p.id, p.name]))
   return planVsActual({
@@ -223,7 +223,7 @@ export async function loadMemberPosition(memberId?: string | null, opts: { lines
   const mine = [...holders].filter(([, h]) => h === member.id).map(([id]) => id)
   if (mine.length === 0) throw new Error(`No accounts are marked as ${member.name}'s: set the holder on the Accounts page.`)
   const basis = await loadBasis(mine)
-  if (!basis) throw new Error("There's no plan to work the pay cycle from yet: add plan items with upsert_plan_item.")
+  if (!basis) throw new Error("There's no plan to work the pay cycle from yet: propose usual-split lines with change_usual_split.")
 
   const today = basis.args.today
   const [saved, { payments, accounts, txs }, oneOffData] = await Promise.all([
