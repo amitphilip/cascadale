@@ -2,11 +2,14 @@ import Link from "next/link"
 import { addDays, format, parseISO } from "date-fns"
 import { CaretRightIcon } from "@phosphor-icons/react/ssr"
 
+import { FlowPair } from "@/components/flow-pair"
 import { Meter, type MeterTone } from "@/components/meter"
 import { Card, CardContent } from "@/components/ui/card"
 import { formatMonth, formatMoney, type MoneyFormat } from "@/lib/format"
 import type { MyAllocationView } from "@/lib/month"
 import type { AllocationStatus, TrackedAllocation } from "@/lib/my-allocation"
+import type { AccountType } from "@/lib/db/schema"
+import { getAccountsWithBalances } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 
 /** Cards hold to a phone's width with less padding. */
@@ -30,7 +33,7 @@ export const TALK_IT_THROUGH = `https://claude.ai/new?q=${encodeURIComponent(
 )}`
 
 /** A member's pay this pay cycle: what the usual split and this pay's own lines do with it, and how it's going. */
-export function MyAllocationCard({
+export async function MyAllocationCard({
   allocation: a,
   name,
   today,
@@ -49,6 +52,8 @@ export function MyAllocationCard({
   children?: React.ReactNode
 }) {
   const money = (n: number) => formatMoney(Math.round(n), fmt)
+  // cached for the request, so Home and Pays read the accounts once
+  const types = new Map((await getAccountsWithBalances()).map((x) => [x.id, x.type]))
   const day = (iso: string) =>
     new Intl.DateTimeFormat(fmt.locale, {
       weekday: "short",
@@ -253,6 +258,7 @@ export function MyAllocationCard({
               extras={a.otherMoves.parts}
               paced
               period={period}
+              types={types}
               money={money}
             />
           )}
@@ -285,6 +291,7 @@ function Group({
   extras = [],
   paced = false,
   period,
+  types,
   money,
 }: {
   title: string
@@ -295,6 +302,8 @@ function Group({
   paced?: boolean
   /** "this pay" or "the month" */
   period: string
+  /** each account's type, for its icon */
+  types?: Map<number, AccountType>
   money: (n: number) => string
 }) {
   return (
@@ -327,10 +336,15 @@ function Group({
                     </span>
                   )}
                 </span>
-                {i.to && i.to !== i.title && (
-                  <span className="truncate text-xs text-muted-foreground">
-                    → {i.to}
-                  </span>
+                {i.to && (
+                  <FlowPair
+                    className="mt-1"
+                    from={{ name: "Pay", kind: "pay" }}
+                    to={{
+                      name: i.to,
+                      type: i.toAccountId !== null ? types?.get(i.toAccountId) : null,
+                    }}
+                  />
                 )}
               </span>
               <span className="shrink-0 text-sm tabular-nums">

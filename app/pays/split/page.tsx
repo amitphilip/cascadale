@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 
+import { FlowPair } from "@/components/flow-pair"
 import { PageHeader } from "@/components/page-header"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -8,7 +9,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { formatMoney, type MoneyFormat } from "@/lib/format"
 import { getMembers } from "@/lib/planning/data"
 import { listPending } from "@/lib/planning/plan-edit"
-import { getSettings } from "@/lib/queries"
+import { getAccountsWithBalances, getSettings } from "@/lib/queries"
+import type { AccountType } from "@/lib/db/schema"
 import { usualSplit, type UsualSplit } from "@/lib/usual-split"
 import { cn } from "@/lib/utils"
 
@@ -33,12 +35,14 @@ type Line = Group["lines"][number]
  * through approval questions, which Claude raises.
  */
 export default async function UsualSplitPage() {
-  const [split, pending, { you, members }, fmt] = await Promise.all([
+  const [split, pending, { you, members }, fmt, accounts] = await Promise.all([
     usualSplit(),
     listPending("pending"),
     getMembers(),
     getSettings(),
+    getAccountsWithBalances(),
   ])
+  const types = new Map(accounts.map((a) => [a.id, a.type]))
   const changes = pending.filter((p) => p.kind === "upsert" || p.kind === "remove")
   const myName = members.find((m) => m.id === you)?.name
   const waitingOnMe = changes.filter((p) => myName !== undefined && p.approvableBy.includes(myName)).length
@@ -107,7 +111,7 @@ export default async function UsualSplitPage() {
         <>
           <div className="grid items-start gap-6 xl:grid-cols-2">
             {split.split.map((g) => (
-              <GroupCard key={g.from} group={g} fmt={fmt} />
+              <GroupCard key={g.from} group={g} types={types} fmt={fmt} />
             ))}
           </div>
           {(split.unfunded.recurringPayments.length > 0 || split.unfunded.goals.length > 0) && (
@@ -144,7 +148,7 @@ function titleOf(v: unknown) {
 }
 
 /** One member's pay (or the shared lines): every line with what it funds. */
-function GroupCard({ group, fmt }: { group: Group; fmt: MoneyFormat }) {
+function GroupCard({ group, types, fmt }: { group: Group; types: Map<number, AccountType>; fmt: MoneyFormat }) {
   const money = (n: number) => formatMoney(n, fmt)
   return (
     <Card className={TIGHT}>
@@ -164,9 +168,18 @@ function GroupCard({ group, fmt }: { group: Group; fmt: MoneyFormat }) {
                 </span>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                <span className="min-w-0 truncate">
-                  {l.fromAccount ?? "—"} → {l.toAccount ?? (l.toAccountId === null ? "paid out" : "—")}
-                </span>
+                <FlowPair
+                  from={
+                    l.fromAccount
+                      ? { name: l.fromAccount, type: l.fromAccountId !== null ? types.get(l.fromAccountId) : null }
+                      : { name: "Pay", kind: "pay" }
+                  }
+                  to={
+                    l.toAccount
+                      ? { name: l.toAccount, type: l.toAccountId !== null ? types.get(l.toAccountId) : null }
+                      : { name: l.toAccountId === null ? "Paid out" : "Account", kind: l.toAccountId === null ? "out" : undefined }
+                  }
+                />
                 <Funds line={l} />
               </div>
             </li>
