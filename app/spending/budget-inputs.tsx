@@ -61,7 +61,7 @@ export function BudgetInputsStrip({
 
   const links = [
     {
-      href: "/review",
+      href: "/spending/review",
       icon: SparkleIcon,
       label: "Review categories",
       detail: uncategorized ? `${uncategorized} uncategorized` : "All categorized",
@@ -82,7 +82,7 @@ export function BudgetInputsStrip({
       warn: false,
     },
     {
-      href: "/one-offs",
+      href: "/bills/one-offs",
       icon: CalendarCheckIcon,
       label: "One-off payments",
       detail: oneOffs ? `${oneOffs} planned` : "None planned",

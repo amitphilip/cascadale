@@ -1,38 +1,53 @@
 import {
-  GearSixIcon,
+  ChartDonutIcon,
+  HandCoinsIcon,
   HouseIcon,
-  PiggyBankIcon,
-  WalletIcon,
+  ReceiptIcon,
+  TargetIcon,
 } from "@phosphor-icons/react"
+
+// The app follows the household's seven concepts: Home, then Pays (each pay's allocation and
+// the usual split), Spending (budgets, with categorisation inline), Bills (recurring and
+// one-off payments) and Goals (short and long term, with net worth). Settings sits behind the
+// avatar.
 
 /** A tab inside one of the app's sections. */
 export type SectionTab = { href: string; label: string }
 
-/** The plan, each pay's allocation against it, and the budgets it's made of. */
-export const PLAN_TABS: SectionTab[] = [
-  { href: "/plan", label: "Plan" },
-  { href: "/plan/allocations", label: "Pay by pay" },
-  { href: "/plan/budgets", label: "Budgets" },
+/** Each pay for both members: this pay, the usual split it starts from, and pay by pay. */
+export const PAYS_TABS: SectionTab[] = [
+  { href: "/pays", label: "This pay" },
+  { href: "/pays/split", label: "Usual split" },
+  { href: "/pays/history", label: "Pay by pay" },
+  { href: "/pays/income", label: "Income" },
 ]
 
-/** The detail behind Home: where the money went, and what's coming. */
-export const MONEY_TABS: SectionTab[] = [
-  { href: "/money", label: "Summary" },
-  { href: "/transactions", label: "Transactions" },
-  { href: "/one-offs", label: "One-offs" },
-  { href: "/income", label: "Income" },
-  { href: "/statement", label: "Statement" },
-  { href: "/net-worth", label: "Net worth" },
+/** Day-to-day spending: budgets, the transactions behind them, and what needs a category. */
+export const SPENDING_TABS: SectionTab[] = [
+  { href: "/spending", label: "Budgets" },
+  { href: "/spending/transactions", label: "Transactions" },
+  { href: "/spending/review", label: "Categorise" },
 ]
 
-/** Everything that's setup: you and the household, the accounts and feeds, and how spending is sorted. */
+/** What has to be paid: bills that repeat, and one-off costs. */
+export const BILLS_TABS: SectionTab[] = [
+  { href: "/bills", label: "Recurring" },
+  { href: "/bills/one-offs", label: "One-offs" },
+]
+
+/** What the household is saving for or paying down, and where it all stands. */
+export const GOALS_TABS: SectionTab[] = [
+  { href: "/goals", label: "Goals" },
+  { href: "/goals/net-worth", label: "Net worth" },
+]
+
+/** Everything that's setup: you and the household, the accounts and feeds, and the categories. */
 export const SETTINGS_TABS: SectionTab[] = [
   { href: "/settings", label: "General" },
   { href: "/household", label: "Household" },
   { href: "/accounts", label: "Accounts" },
   { href: "/import", label: "Import & sync" },
   { href: "/categories", label: "Categories" },
-  { href: "/review", label: "Review" },
 ]
 
 export type NavItem = {
@@ -43,13 +58,17 @@ export type NavItem = {
   tabs: SectionTab[]
 }
 
-/** The app's four places, in the sidebar and the phone's tab bar. */
+/** The app's five places, in the sidebar and the phone's tab bar. */
 export const NAV: NavItem[] = [
   { href: "/overview", label: "Home", icon: HouseIcon, tabs: [{ href: "/overview", label: "Home" }] },
-  { href: "/plan", label: "Plan", icon: PiggyBankIcon, tabs: PLAN_TABS },
-  { href: "/money", label: "Money", icon: WalletIcon, tabs: MONEY_TABS },
-  { href: "/settings", label: "Settings", icon: GearSixIcon, tabs: SETTINGS_TABS },
+  { href: "/pays", label: "Pays", icon: HandCoinsIcon, tabs: PAYS_TABS },
+  { href: "/spending", label: "Spending", icon: ChartDonutIcon, tabs: SPENDING_TABS },
+  { href: "/bills", label: "Bills", icon: ReceiptIcon, tabs: BILLS_TABS },
+  { href: "/goals", label: "Goals", icon: TargetIcon, tabs: GOALS_TABS },
 ]
+
+/** Settings, reached from the avatar rather than the main navigation. */
+export const SETTINGS: NavItem = { href: "/settings", label: "Settings", icon: HouseIcon, tabs: SETTINGS_TABS }
 
 /** Whether a path is this page or one below it. */
 export const isUnder = (pathname: string, href: string) =>

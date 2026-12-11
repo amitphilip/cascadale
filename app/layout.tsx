@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next"
 import { Geist, Geist_Mono, Source_Serif_4 } from "next/font/google"
 
 import "./globals.css"
+import { AccountMenu } from "@/components/account-menu"
 import { AppSidebar } from "@/components/app-sidebar"
 import { LogoMark } from "@/components/logo"
 import { MobileTabBar } from "@/components/mobile-tab-bar"
@@ -11,7 +12,7 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { getDb } from "@/lib/db"
-import { getUncategorizedCount } from "@/lib/queries"
+import { getMyPrefs, getPeople, getUncategorizedCount } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 
 // A serif for titles and the big numbers, a clean sans for everything else.
@@ -61,7 +62,10 @@ export default async function RootLayout({
   // proxy.ts sends anyone signed out to /sign-in, which renders without the sidebar.
   const { data } = await (await getDb()).auth.getClaims()
   const user = data?.claims ?? null
-  const uncategorized = user ? await getUncategorizedCount() : 0
+  const [uncategorized, prefs, people] = user
+    ? await Promise.all([getUncategorizedCount(), getMyPrefs(user.sub), getPeople()])
+    : [0, null, []]
+  const name = prefs?.name ?? people.find((p) => p.id === user?.sub)?.name ?? user?.email?.split("@")[0] ?? "Me"
 
   return (
     <html
@@ -82,6 +86,7 @@ export default async function RootLayout({
               <SidebarProvider>
                 <AppSidebar
                   uncategorized={uncategorized}
+                  name={name}
                   email={user.email ?? null}
                 />
                 <SidebarInset className="min-w-0 bg-background">
@@ -90,6 +95,9 @@ export default async function RootLayout({
                       <LogoMark className="size-4" />
                     </span>
                     <span className="font-heading text-base font-semibold">Cascadale</span>
+                    <span className="ml-auto">
+                      <AccountMenu name={name} email={user.email ?? null} />
+                    </span>
                   </header>
                   <div className="mx-auto flex w-full max-w-6xl min-w-0 flex-1 flex-col gap-6 px-3 py-4 pb-[calc(5rem+env(safe-area-inset-bottom))] sm:p-4 sm:pb-[calc(5rem+env(safe-area-inset-bottom))] md:px-10 md:py-9">
                     {children}

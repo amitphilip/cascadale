@@ -43,8 +43,8 @@ export default async function SettingsPage() {
         <CardHeader>
           <CardTitle>You</CardTitle>
           <CardDescription>
-            Everyone in the household sees the same money; you choose where
-            you start.
+            Everyone in the household sees the same money. Home opens on your
+            own pay.
           </CardDescription>
         </CardHeader>
         <CardContent>

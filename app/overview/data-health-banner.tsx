@@ -36,8 +36,8 @@ export async function DataHealthBanner({ fmt }: { fmt: MoneyFormat }) {
   const href = stale.length
     ? "/import"
     : drifted.length === 1
-      ? `/transactions?account=${drifted[0].accountId}`
-      : "/transactions"
+      ? `/spending/transactions?account=${drifted[0].accountId}`
+      : "/spending/transactions"
 
   return (
     <Alert variant="warning">

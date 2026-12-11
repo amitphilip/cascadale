@@ -96,7 +96,8 @@ export function progressOf(a: MyAllocation) {
  * tracked against the plan as it then stood.
  */
 export async function setShortTerm(
-  lines: Omit<ShortTermLine, "id" | "by">[],
+  /** a line keeps its own maker when it has one (agreeing as it stands), else takes `by` */
+  lines: (Omit<ShortTermLine, "id" | "by"> & { by?: ShortTermLine["by"] })[],
   summary?: string | null,
   opts: { memberId?: string; by?: "claude" | "you"; agreedBy?: string } = {}
 ) {
@@ -109,7 +110,7 @@ export async function setShortTerm(
   const known = knownIds(basis)
   checkLines(lines, known)
   const cleaned = cleanLines(
-    lines.map((l) => ({ ...l, by })),
+    lines.map((l) => ({ ...l, by: l.by ?? by })),
     known
   )
   const planOnly = myAllocation(basis.args)

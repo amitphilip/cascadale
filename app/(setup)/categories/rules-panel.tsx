@@ -44,7 +44,7 @@ export function RulesPanel({
         <CardDescription>
           If a description contains the text, assign the category. The longest match wins.
           Rules run on every import. Merchants learned from AI and your corrections are on{" "}
-          <Link href="/review" className="underline underline-offset-4">
+          <Link href="/spending/review" className="underline underline-offset-4">
             Review categories
           </Link>
           .

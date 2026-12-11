@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation"
 import { inSection, NAV } from "@/lib/nav"
 import { cn } from "@/lib/utils"
 
-/** Phone navigation: Home, Plan, Money and Settings. Hidden from md up. */
+/** Phone navigation: Home, Pays, Spending, Bills and Goals. Hidden from md up. */
 export function MobileTabBar({ uncategorized }: { uncategorized: number }) {
   const pathname = usePathname()
 
@@ -29,7 +29,7 @@ export function MobileTabBar({ uncategorized }: { uncategorized: number }) {
           >
             <span className="relative">
               <tab.icon className="size-6" weight={active ? "fill" : "regular"} aria-hidden />
-              {tab.href === "/money" && uncategorized > 0 && (
+              {tab.href === "/spending" && uncategorized > 0 && (
                 <span
                   className="absolute -top-1 left-3.5 min-w-4 rounded-full bg-destructive px-1 text-center text-[10px] leading-4 font-semibold text-white tabular-nums"
                   title="Uncategorized transactions"

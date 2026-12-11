@@ -33,7 +33,7 @@ export function AccountActions({
           <DotsThreeIcon weight="bold" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem render={<Link href={`/transactions?account=${account.id}`} />}>
+          <DropdownMenuItem render={<Link href={`/spending/transactions?account=${account.id}`} />}>
             View transactions
           </DropdownMenuItem>
           <DropdownMenuItem render={<Link href={`/import?account=${account.id}`} />}>

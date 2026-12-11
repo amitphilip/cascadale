@@ -4,7 +4,7 @@ import { PencilSimpleIcon } from "@phosphor-icons/react/ssr"
 
 import { ApplyAllBudgetsButton, BudgetEditor, type SavedBudget } from "./budget-actions"
 import { BudgetInputsStrip } from "./budget-inputs"
-import { BudgetTrackingCard } from "./budget-tracking-card"
+import { BudgetTracking } from "./budget-tracking"
 import {
   CategoryGroup,
   CollapsibleGroups,
@@ -37,7 +37,6 @@ import {
 import {
   formatDate,
   formatMoney,
-  formatMonth,
   fromMonthly,
   parsePeriod,
   PERIOD_SUFFIX,
@@ -51,14 +50,16 @@ import {
   refreshPercentBudgets,
 } from "@/lib/budget-percent"
 import { getAkahuStatus } from "@/lib/akahu"
-import { trackBudgets, weekOf } from "@/lib/budget-tracking"
+import { getPendingCorrections } from "@/lib/corrections"
+import { loadMonthFigures } from "@/lib/month"
+import { loadPlanInputs } from "@/lib/plan-inputs"
 import type { Category } from "@/lib/db/schema"
 import {
+  getAccountsWithBalances,
   getAverageWindow,
   getBudgetInputs,
   getCategories,
-  getCategorySpend,
-  getCategorySpendBetween,
+  getOneOffs,
   getSettings,
 } from "@/lib/queries"
 import { loadIncomeModel } from "@/lib/income-sources-data"
@@ -76,7 +77,6 @@ import {
   type RecurringOverride,
 } from "@/lib/recurring"
 import { cn } from "@/lib/utils"
-import { todayLocal } from "@/supabase/functions/_shared/akahu"
 
 export const metadata: Metadata = { title: "Budgets" }
 
@@ -85,9 +85,7 @@ export default async function BudgetPage({
 }: {
   searchParams: Promise<{ basis?: string; per?: string }>
 }) {
-  const today = todayLocal()
-  const week = weekOf(today)
-  const [{ basis: basisParam, per }, fmt, window, categories, inputs, akahu, monthSpend, weekSpend] =
+  const [{ basis: basisParam, per }, fmt, window, categories, inputs, akahu, figures, { oneOffs }, accounts, waiting] =
     await Promise.all([
       searchParams,
       getSettings(),
@@ -95,8 +93,10 @@ export default async function BudgetPage({
       getCategories(),
       getBudgetInputs(),
       getAkahuStatus(),
-      getCategorySpend(today.slice(0, 7)),
-      getCategorySpendBetween(week.start, week.end),
+      loadPlanInputs().then((i) => loadMonthFigures({ inputs: i })),
+      getOneOffs(),
+      getAccountsWithBalances(),
+      getPendingCorrections(),
     ])
   const basis = parseBasis(basisParam)
   const period = parsePeriod(per)
@@ -170,10 +170,6 @@ export default async function BudgetPage({
     savedByCategory: new Map(projections.map((p) => [p.categoryId, p])),
   }
 
-  const byId = (rows: { id: number | null; spent: number }[]) =>
-    new Map(rows.flatMap((r) => (r.id === null ? [] : [[r.id, r.spent] as const])))
-  const tracked = trackBudgets(categories, { month: byId(monthSpend), week: byId(weekSpend) }, today)
-  const dayMonth = (d: string) => formatDate(d, fmt.locale).replace(/[,\s]*\d{4}$/, "")
 
   return (
     <>
@@ -191,12 +187,25 @@ export default async function BudgetPage({
         <PeriodPicker value={period} />
       </PageHeader>
 
-      <BudgetTrackingCard
-        budgets={tracked}
-        weekLabel={`Week of ${dayMonth(week.start)}`}
-        monthLabel={formatMonth(today.slice(0, 7), fmt.locale)}
-        fmt={fmt}
-      />
+      <Card className={TIGHT}>
+        <CardHeader>
+          <CardTitle id="budget-tracking">This week and month</CardTitle>
+          <CardDescription>
+            Each budget against its own week or month. Tap a category to see where it went, and move anything in the
+            wrong place: a move can become the merchant&rsquo;s rule.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <BudgetTracking
+            figures={figures}
+            categories={categories}
+            oneOffs={oneOffs.map((o) => ({ id: o.id, name: o.name, accountId: o.accountId }))}
+            accounts={accounts.map((a) => ({ id: a.id, name: a.name }))}
+            waiting={waiting.length}
+            fmt={fmt}
+          />
+        </CardContent>
+      </Card>
 
       <BudgetInputsStrip inputs={inputs} akahuConnected={akahu !== null} />
 
@@ -458,7 +467,7 @@ function BudgetTable({
               name={
                 <>
                   <Link
-                    href={`/transactions?category=${l.categoryId ?? "none"}`}
+                    href={`/spending/transactions?category=${l.categoryId ?? "none"}`}
                     className="hover:underline hover:underline-offset-4"
                   >
                     {name}

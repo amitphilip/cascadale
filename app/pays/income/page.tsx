@@ -226,7 +226,7 @@ export default async function IncomePage({
               <CardDescription>
                 Income on a regular schedule, with bonuses taken out. Mark a source as not
                 recurring on the{" "}
-                <Link href="/plan/budgets" className="underline underline-offset-4">
+                <Link href="/spending" className="underline underline-offset-4">
                   Budget
                 </Link>{" "}
                 page to count it as one-offs.
@@ -386,7 +386,7 @@ function MonthTable({ rows, fmt }: { rows: IncomeMonth[]; fmt: MoneyFormat }) {
           <TableRow key={r.month}>
             <TableCell className="pl-(--card-spacing)">
               <Link
-                href={`/transactions?month=${r.month}`}
+                href={`/spending/transactions?month=${r.month}`}
                 className="hover:underline hover:underline-offset-4"
               >
                 {formatMonth(r.month, fmt.locale)}
