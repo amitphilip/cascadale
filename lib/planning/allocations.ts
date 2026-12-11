@@ -28,6 +28,8 @@ export async function loadAllocationHistory(memberId?: string | null, pays = 12)
   return {
     member: member.name,
     memberId: member.id,
+    /** the payday this pay began on, when there's a pay cycle: the entry in `pays` that's still running */
+    currentStart: cycle?.start ?? null,
     pays: history,
     flagged: history.filter((p) => p.flagged).map((p) => ({ cycleStart: p.cycleStart, cycleEnd: p.cycleEnd })),
     trends: allocationTrends(history),

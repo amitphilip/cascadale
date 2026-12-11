@@ -2,9 +2,12 @@ import Link from "next/link"
 import { addDays, format, parseISO } from "date-fns"
 import { CaretRightIcon } from "@phosphor-icons/react/ssr"
 
+import { LineAccountPicker } from "@/app/overview/line-account-picker"
+import { AgreeButton, AskToAgreeButton } from "@/app/pays/agree-buttons"
 import { FlowPair } from "@/components/flow-pair"
 import { Meter, type MeterTone } from "@/components/meter"
 import { Card, CardContent } from "@/components/ui/card"
+import { payWeek } from "@/lib/allocation-history"
 import { formatMonth, formatMoney, type MoneyFormat } from "@/lib/format"
 import type { MyAllocationView } from "@/lib/month"
 import type { AllocationStatus, TrackedAllocation } from "@/lib/my-allocation"
@@ -32,28 +35,40 @@ export const TALK_IT_THROUGH = `https://claude.ai/new?q=${encodeURIComponent(
   "Let's do my pay check-in and agree my allocation for this pay."
 )}`
 
-/** A member's pay this pay cycle: what the usual split and this pay's own lines do with it, and how it's going. */
+/** A small link beside the buttons. */
+const QUIET_LINK =
+  "w-fit text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+
+/**
+ * A member's allocation for one pay, named by its payday and week: what the usual split and
+ * this pay's own lines do with it, how it's going, and whether it's agreed. Your own is agreed
+ * right on the card; the other member's can be asked for.
+ */
 export async function MyAllocationCard({
   allocation: a,
-  name,
+  member,
+  mine,
   today,
   fmt,
   footer = true,
-  children,
 }: {
   allocation: MyAllocationView
   /** whose pay it is */
-  name: string
+  member: { id: string; name: string }
+  /** it's the signed-in member's own, so they can agree it here */
+  mine: boolean
   today: string
   fmt: MoneyFormat
   /** the link through to Pays, on Home */
   footer?: boolean
-  /** shown under the heading: whether it's agreed, and the buttons to agree it */
-  children?: React.ReactNode
 }) {
+  const { name } = member
   const money = (n: number) => formatMoney(Math.round(n), fmt)
   // cached for the request, so Home and Pays read the accounts once
-  const types = new Map((await getAccountsWithBalances()).map((x) => [x.id, { type: x.type, logo: x.logoUrl }]))
+  const accounts = await getAccountsWithBalances()
+  const types = new Map(accounts.map((x) => [x.id, { type: x.type, logo: x.logoUrl }]))
+  // what a line with no account can be pointed at
+  const choices = accounts.filter((x) => !x.archived).map((x) => ({ id: x.id, name: x.name }))
   const day = (iso: string) =>
     new Intl.DateTimeFormat(fmt.locale, {
       weekday: "short",
@@ -105,13 +120,15 @@ export async function MyAllocationCard({
             <h2 className="font-heading text-lg font-semibold">
               {name}&rsquo;s allocation{" "}
               {cycle.pay
-                ? "this pay"
+                ? `for the pay of ${day(cycle.start)}`
                 : `for ${formatMonth(today.slice(0, 7), fmt.locale)}`}
             </h2>
             {cycle.pay && (
               <p className="text-sm text-muted-foreground tabular-nums">
+                <span className="font-medium text-foreground">Week {payWeek(cycle.start)}</span>
+                {" · "}
                 {cycle.late
-                  ? `Since payday, ${short(cycle.start)}`
+                  ? `since payday, ${short(cycle.start)}`
                   : `${short(cycle.start)} – ${short(lastDay)}`}
               </p>
             )}
@@ -151,22 +168,19 @@ export async function MyAllocationCard({
               A pay or a move has come in since this was agreed. Ask Claude to look at it again.
             </p>
           )}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            {children ?? (
-              <a
-                href={TALK_IT_THROUGH}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-fit text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-              >
-                {a.shortTerm.agreedAt ? "Something off? Talk it through with Claude" : "Agree it with Claude"}
-              </a>
+          <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-2">
+            {mine ? (
+              <>
+                <AgreeButton again={a.shortTerm.agreedAt !== null} />
+                <a href={TALK_IT_THROUGH} target="_blank" rel="noopener noreferrer" className={QUIET_LINK}>
+                  Change it with Claude
+                </a>
+              </>
+            ) : (
+              !a.shortTerm.agreedAt && <AskToAgreeButton memberId={member.id} name={name} />
             )}
-            <Link
-              href="/pays/history"
-              className="w-fit text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-            >
-              Pay by pay history
+            <Link href="/pays#earlier-pays" className={QUIET_LINK}>
+              Earlier pays
             </Link>
           </div>
         </div>
@@ -259,6 +273,7 @@ export async function MyAllocationCard({
               paced
               period={period}
               types={types}
+              choices={choices}
               money={money}
             />
           )}
@@ -292,6 +307,7 @@ function Group({
   paced = false,
   period,
   types,
+  choices = [],
   money,
 }: {
   title: string
@@ -304,6 +320,8 @@ function Group({
   period: string
   /** each account's type and logo, for its icon */
   types?: Map<number, { type: AccountType; logo: string | null }>
+  /** the accounts a line with none can be pointed at */
+  choices?: { id: number; name: string }[]
   money: (n: number) => string
 }) {
   return (
@@ -366,7 +384,7 @@ function Group({
                 label={`${i.title}: ${money(i.done)} of ${money(i.planned)}`}
               />
             )}
-            <Status item={i} period={period} money={money} />
+            <Status item={i} period={period} money={money} choices={choices} />
             {i.note && (
               <p className="text-xs text-pretty text-muted-foreground">
                 <span className="font-medium text-foreground/80">Why:</span>{" "}
@@ -397,10 +415,12 @@ function Status({
   item: i,
   period,
   money,
+  choices,
 }: {
   item: TrackedAllocation
   period: string
   money: (n: number) => string
+  choices: { id: number; name: string }[]
 }) {
   switch (i.status) {
     case "done":
@@ -420,11 +440,17 @@ function Status({
     case "skipped":
       return <p className="text-xs text-muted-foreground">Not this pay</p>
     case "untracked":
+      // a usual-split line can be given its account here; this pay's own lines are agreed with Claude
       return (
-        <p className="text-xs text-muted-foreground">
-          Can&rsquo;t see this one: the plan doesn&rsquo;t say which account it
-          goes to
-        </p>
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+          <p className="text-xs text-muted-foreground">
+            Can&rsquo;t see this one: the plan doesn&rsquo;t say which account it
+            goes to
+          </p>
+          {!i.extra && choices.length > 0 && (
+            <LineAccountPicker planItemId={i.id} title={i.title} accounts={choices} />
+          )}
+        </div>
       )
   }
 }

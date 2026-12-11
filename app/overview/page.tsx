@@ -110,7 +110,9 @@ export default async function HomePage() {
         </Alert>
       )}
 
-      {allocation && <MyAllocationCard allocation={allocation} name={myName} today={today} fmt={fmt} />}
+      {allocation && (
+        <MyAllocationCard allocation={allocation} member={{ id: userId, name: myName }} mine today={today} fmt={fmt} />
+      )}
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
         <div className="grid min-w-0 gap-6">

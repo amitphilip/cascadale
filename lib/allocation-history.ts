@@ -3,6 +3,8 @@
 // and the lines that keep departing from the plan the same way. Pure, so the tools, the
 // History page and the tests agree.
 
+import { getISOWeek, parseISO } from "date-fns"
+
 import type { ShortTermLine } from "@/lib/short-term"
 
 const round2 = (n: number) => Math.round(n * 100) / 100 + 0
@@ -215,4 +217,111 @@ export function allocationTrends(history: HistoryPay[], minPays = TREND_PAYS): T
     })
   }
   return out.sort((a, b) => b.pays - a.pays)
+}
+
+/** The week of the year a pay landed in (ISO, Monday to Sunday): which pay it is at a glance. */
+export const payWeek = (payday: string) => getISOWeek(parseISO(payday))
+
+/**
+ * moves: every move of the pay, the usual split's and its own, with what has gone; plan: the
+ * usual split as it then stood with the pay's lines; lines: only the pay's own lines, from
+ * before the usual split was kept with each pay, so it reads low.
+ */
+export type PayAmountBasis = "moves" | "plan" | "lines"
+
+/** What a pay's allocation came to and how much of it has gone, for setting pays side by side. */
+export function payAmounts(p: Pick<HistoryPay, "progress" | "planTotal" | "allocationTotal" | "lines">): {
+  allocated: number | null
+  done: number | null
+  basis: PayAmountBasis | null
+} {
+  if (p.progress && p.progress.length > 0) {
+    return {
+      allocated: round2(sum(p.progress.map((m) => m.planned))),
+      done: round2(sum(p.progress.map((m) => m.done ?? 0))),
+      basis: "moves",
+    }
+  }
+  if (p.planTotal !== null && p.planTotal > 0 && p.allocationTotal !== null) {
+    return { allocated: p.allocationTotal, done: null, basis: "plan" }
+  }
+  if (p.lines.length > 0) return { allocated: round2(sum(p.lines.map((l) => l.thisPay))), done: null, basis: "lines" }
+  return { allocated: null, done: null, basis: null }
+}
+
+/** One line of the allocation followed from pay to pay. */
+export type PayLine = {
+  /** the same key as a HistoryLine's: the plan item, the account it goes to, or its merchant */
+  key: string
+  /** as the most recent pay named it */
+  title: string
+  /** what each pay allocated to it, oldest pay first; null where the pay didn't have it, or nothing was saved */
+  amounts: (number | null)[]
+}
+
+/** What one pay allocated to each line: every tracked move when the pay kept them, else its own lines. */
+function payLineAmounts(p: HistoryPay) {
+  const out = new Map<string, { title: string; amount: number }>()
+  const add = (key: string, title: string, amount: number) => {
+    const had = out.get(key)
+    // two lines to the same place in one pay count as one
+    out.set(key, { title: had?.title ?? title, amount: round2((had?.amount ?? 0) + amount) })
+  }
+  if (p.progress && p.progress.length > 0) {
+    for (const m of p.progress) {
+      // a pay's own line is numbered from -1 in the order it was saved
+      const own = m.extra || m.id < 0 ? p.lines[-m.id - 1] : undefined
+      add(own?.key ?? (m.id > 0 ? `plan:${m.id}` : `title:${m.title.trim().toLowerCase()}`), m.title, m.planned)
+    }
+  } else {
+    for (const l of p.lines) add(l.key, l.title, l.thisPay)
+  }
+  return out
+}
+
+/**
+ * Every line of the allocation across the pays, oldest pay first, for charting pay after pay.
+ * Lines come in the order they first appeared, so a line keeps its place (and its colour) as
+ * pays are added.
+ */
+export function payLines(history: HistoryPay[]): { pays: HistoryPay[]; lines: PayLine[] } {
+  const pays = [...history].sort((a, b) => a.cycleStart.localeCompare(b.cycleStart))
+  const lines = new Map<string, PayLine>()
+  pays.forEach((p, i) => {
+    for (const [key, { title, amount }] of payLineAmounts(p)) {
+      const line = lines.get(key) ?? { key, title, amounts: pays.map(() => null) }
+      line.title = title
+      line.amounts[i] = amount
+      lines.set(key, line)
+    }
+  })
+  return { pays, lines: [...lines.values()] }
+}
+
+/** The most lines a chart can tell apart by colour. */
+export const MAX_CHART_LINES = 8
+
+/**
+ * The lines a chart draws: all of them when they fit, else the largest (by their latest
+ * amount) with the rest added together as one. The order they first appeared in is kept.
+ */
+export function chartLines(lines: PayLine[], max = MAX_CHART_LINES): { shown: PayLine[]; rest: PayLine | null; folded: number } {
+  if (lines.length <= max) return { shown: lines, rest: null, folded: 0 }
+  const latest = (l: PayLine) => l.amounts.findLast((a) => a !== null) ?? 0
+  const keep = new Set(
+    [...lines]
+      .sort((a, b) => latest(b) - latest(a))
+      .slice(0, max - 1)
+      .map((l) => l.key)
+  )
+  const others = lines.filter((l) => !keep.has(l.key))
+  const amounts = others[0].amounts.map((_, i) => {
+    const had = others.map((l) => l.amounts[i]).filter((a): a is number => a !== null)
+    return had.length > 0 ? round2(sum(had)) : null
+  })
+  return {
+    shown: lines.filter((l) => keep.has(l.key)),
+    rest: { key: "rest", title: `Everything else (${others.length} lines)`, amounts },
+    folded: others.length,
+  }
 }

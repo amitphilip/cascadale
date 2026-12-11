@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest"
 
-import { allocationHistory, allocationTrends, lineKey, type SavedAllocation } from "@/lib/allocation-history"
+import {
+  allocationHistory,
+  allocationTrends,
+  chartLines,
+  lineKey,
+  payAmounts,
+  payLines,
+  payWeek,
+  type PayLine,
+  type SavedAllocation,
+} from "@/lib/allocation-history"
 import type { ShortTermLine } from "@/lib/short-term"
 
 const AMIT = "00000000-0000-4000-8000-000000000001"
@@ -148,5 +158,106 @@ describe("lineKey", () => {
     expect(lineKey(line({ toAccountId: 9 }))).toBe("to:9")
     expect(lineKey(line({ match: "ird" }))).toBe("match:ird")
     expect(lineKey(line({ title: " Gift " }))).toBe("title:gift")
+  })
+})
+
+describe("payWeek", () => {
+  it("is the ISO week the payday falls in", () => {
+    expect(payWeek("2026-12-09")).toBe(50)
+    expect(payWeek("2026-11-25")).toBe(48)
+    // the year's first days can belong to the last week of the one before
+    expect(payWeek("2027-01-01")).toBe(53)
+  })
+})
+
+describe("payAmounts", () => {
+  const history = (s: SavedAllocation) =>
+    allocationHistory({ saved: [s], current: null, today: "2026-12-20", nameOf })[0]
+
+  it("adds up every move and what has gone when the pay's moves were tracked", () => {
+    const p = history(
+      saved("2026-11-26", "2026-12-10", {
+        progress: [
+          { id: 7, title: "Joint card paydown", planned: 300, done: 300, left: 0, extra: false },
+          { id: -1, title: "Car rego", planned: 120, done: null, left: 120, extra: true },
+        ],
+      })
+    )
+    expect(payAmounts(p)).toEqual({ allocated: 420, done: 300, basis: "moves" })
+  })
+
+  it("falls back to the usual split with the pay's lines", () => {
+    expect(payAmounts(history(cardCut("2026-11-26", "2026-12-10")))).toEqual({ allocated: 300, done: null, basis: "plan" })
+  })
+
+  it("has only the pay's own lines when the usual split wasn't kept with it", () => {
+    const p = history(
+      saved("2026-11-26", "2026-12-10", {
+        planMoves: [],
+        lines: [line({ planItemId: 7, amount: 300 }), line({ id: "l2", toAccountId: 9, amount: 50.5 })],
+      })
+    )
+    expect(payAmounts(p)).toEqual({ allocated: 350.5, done: null, basis: "lines" })
+  })
+
+  it("has nothing for a pay with nothing saved", () => {
+    const p = allocationHistory({ saved: [], current: { start: "2026-12-10", end: "2026-12-24" }, today: "2026-12-12", nameOf })[0]
+    expect(payAmounts(p)).toEqual({ allocated: null, done: null, basis: null })
+  })
+})
+
+describe("payLines", () => {
+  const h = allocationHistory({
+    saved: [
+      // saved with only its own lines
+      saved("2026-11-12", "2026-11-26", {
+        planMoves: [],
+        lines: [
+          line({ planItemId: 7, title: "Card paydown cut", amount: 300 }),
+          line({ id: "l2", toAccountId: 9, title: "Rates", amount: 100 }),
+          line({ id: "l3", toAccountId: 9, title: "Rates top-up", amount: 20 }),
+        ],
+      }),
+      // saved with every move tracked
+      saved("2026-11-26", "2026-12-10", {
+        lines: [line({ toAccountId: 9, title: "Rates fund", amount: 137 })],
+        progress: [
+          { id: 7, title: "Joint card paydown", planned: 500, done: 500, left: 0, extra: false },
+          { id: 8, title: "Buffer", planned: 90, done: 0, left: 90, extra: false },
+          { id: -1, title: "Rates fund", planned: 137, done: 137, left: 0, extra: true },
+        ],
+      }),
+    ],
+    current: { start: "2026-11-26", end: "2026-12-10" },
+    today: "2026-12-01",
+    nameOf,
+  })
+
+  it("follows each line from pay to pay, oldest first, under its latest name", () => {
+    const { pays, lines } = payLines(h)
+    expect(pays.map((p) => p.cycleStart)).toEqual(["2026-11-12", "2026-11-26"])
+    expect(lines).toEqual([
+      { key: "plan:7", title: "Joint card paydown", amounts: [300, 500] },
+      // two lines to the same account in one pay add up; this pay's own line keeps its key
+      { key: "to:9", title: "Rates fund", amounts: [120, 137] },
+      { key: "plan:8", title: "Buffer", amounts: [null, 90] },
+    ])
+  })
+})
+
+describe("chartLines", () => {
+  const l = (key: string, ...amounts: (number | null)[]): PayLine => ({ key, title: key, amounts })
+
+  it("draws every line when they fit", () => {
+    const lines = [l("a", 1, 2), l("b", 3, 4)]
+    expect(chartLines(lines, 2)).toEqual({ shown: lines, rest: null, folded: 0 })
+  })
+
+  it("keeps the largest by their latest amount, in their own order, and adds up the rest", () => {
+    const lines = [l("a", 5, 10), l("b", 900, null), l("c", null, 40), l("d", 1, 2)]
+    const out = chartLines(lines, 3)
+    expect(out.shown.map((x) => x.key)).toEqual(["b", "c"])
+    expect(out.rest).toEqual({ key: "rest", title: "Everything else (2 lines)", amounts: [6, 12] })
+    expect(out.folded).toBe(2)
   })
 })

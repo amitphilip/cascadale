@@ -5,9 +5,11 @@ import { z } from "zod"
  * - memory: the household's memory and messages (open items, context, questions, the
  *   check-in's record): no confirmation needed, though anything about the other member waits
  *   for them
+ * - list: the shopping list and receipts, everyday household lists changed as a member asks,
+ *   without confirming each change
  * - action: changes your finances; Claude confirms each one with the member first
  */
-export type ToolAccess = "read" | "memory" | "action"
+export type ToolAccess = "read" | "memory" | "list" | "action"
 
 export type Tool = {
   name: string

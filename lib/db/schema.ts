@@ -374,3 +374,70 @@ export type Note = {
   resolvedAt: string | null
   resolution: string | null
 }
+
+// ── Groceries and shopping ──
+
+/** Aisle sections, in the order a shop is usually walked, so the list reads that way. */
+export const GROCERY_SECTIONS = [
+  "produce",
+  "bakery",
+  "dairy",
+  "meat",
+  "pantry",
+  "frozen",
+  "drinks",
+  "snacks",
+  "household",
+  "personal",
+  "baby",
+  "pets",
+  "alcohol",
+  "other",
+] as const
+export type GrocerySection = (typeof GROCERY_SECTIONS)[number]
+
+/** A line on the shared shopping list. */
+export type ShoppingItem = {
+  id: number
+  name: string
+  quantity: string | null
+  section: GrocerySection
+  note: string | null
+  addedBy: string | null
+  addedVia: "app" | "claude"
+  checkedAt: string | null
+  checkedBy: string | null
+  /** the receipt it was bought on, when a receipt ticked it */
+  receiptId: number | null
+  clearedAt: string | null
+  createdAt: string
+}
+
+/** A shop's receipt, read by Claude from a photo. */
+export type Receipt = {
+  id: number
+  store: string
+  purchasedOn: string
+  total: number
+  /** the bank transaction that paid for it */
+  transactionId: number | null
+  addedBy: string | null
+  note: string | null
+  createdAt: string
+}
+
+/** A line of a receipt. */
+export type ReceiptItem = {
+  id: number
+  receiptId: number
+  name: string
+  /** the plain product, the same each time it's bought: "milk" */
+  product: string
+  quantity: number
+  price: number
+  section: GrocerySection
+  perishable: boolean
+  /** Claude's estimate of a typical shelf life from purchase; only an indication */
+  shelfLifeDays: number | null
+  usedAt: string | null
+}
