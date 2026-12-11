@@ -13,6 +13,7 @@ import type { MeterTone } from "@/components/meter"
 import { accountIcon, categoryIcon } from "@/components/money-icons"
 import { Tile, TILE, TILE_GRID } from "@/components/tile"
 import { Card, CardContent } from "@/components/ui/card"
+import { roomOf } from "@/lib/account-room"
 import type { AccountType } from "@/lib/db/schema"
 import { formatMonth, formatMoney, type MoneyFormat } from "@/lib/format"
 import type { MonthFigures, TrackRow } from "@/lib/month-figures"
@@ -374,29 +375,6 @@ function AccountTiles({
       })}
     </ul>
   )
-}
-
-/** Past these shares of a limit, its ring turns amber, then red. */
-const LIMIT_WARN = 0.7
-const LIMIT_HIGH = 0.9
-
-/**
- * How much of a card's or overdraft's limit is used and what's left, when the bank gives a
- * limit. What's left is the bank's available figure when it has one, as it counts holds.
- */
-function roomOf(a: GlanceAccount) {
-  if (a.creditLimit === null || a.creditLimit <= 0) return null
-  const limit = a.creditLimit
-  const used = Math.max(0, -a.balance)
-  const left = Math.max(0, a.bankAvailable ?? limit - used)
-  const share = Math.min(1, (limit - left) / limit)
-  const tone: MeterTone =
-    share >= LIMIT_HIGH
-      ? "destructive"
-      : share >= LIMIT_WARN
-        ? "warning"
-        : "primary"
-  return { limit, used: limit - left, left, tone, share }
 }
 
 function BudgetTile({
