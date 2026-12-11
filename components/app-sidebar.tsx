@@ -19,7 +19,7 @@ import {
   useSidebar,
   SidebarRail,
 } from "@/components/ui/sidebar"
-import { AskClaudeButton } from "@/components/ask-claude"
+import { OpenClaudeButton } from "@/components/open-claude"
 import { AccountMenu, Avatar } from "@/components/account-menu"
 import { LogoMark } from "@/components/logo"
 import { inSection, NAV } from "@/lib/nav"
@@ -97,7 +97,7 @@ export function AppSidebar({
         </SidebarGroup>
         <SidebarGroup className="pt-0">
           <SidebarGroupContent>
-            <AskClaudeButton variant="full" />
+            <OpenClaudeButton variant="full" />
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>

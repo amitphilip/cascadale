@@ -27,6 +27,7 @@ export default function manifest(): MetadataRoute.Manifest {
       { name: "Spending", url: "/spending" },
       { name: "Bills", url: "/bills" },
       { name: "Goals", url: "/goals" },
+      { name: "Shopping list", url: "/shopping" },
     ],
   }
 }

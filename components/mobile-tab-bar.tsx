@@ -7,7 +7,7 @@ import { inSection, NAV } from "@/lib/nav"
 import { cn } from "@/lib/utils"
 
 /**
- * Phone navigation: Home, Pays, Spending, Bills and Goals, in a pill that floats above the
+ * Phone navigation: Home, Pays, Spending, Bills, Goals and Shopping, in a pill that floats above the
  * bottom of the screen with the page showing through it. Hidden from md up.
  */
 export function MobileTabBar({ uncategorized }: { uncategorized: number }) {

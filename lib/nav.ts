@@ -3,13 +3,14 @@ import {
   HandCoinsIcon,
   HouseIcon,
   ReceiptIcon,
+  ShoppingCartIcon,
   TargetIcon,
 } from "@phosphor-icons/react"
 
 // The app follows the household's seven concepts: Home, then Pays (each pay's allocation and
 // the usual split), Spending (budgets, with categorisation inline), Bills (recurring and
-// one-off payments) and Goals (short and long term, with net worth). Settings sits behind the
-// avatar.
+// one-off payments) and Goals (short and long term, with net worth). Beside the money, Shopping:
+// the household's shared list and grocery receipts. Settings sits behind the avatar.
 
 /** A tab inside one of the app's sections. */
 export type SectionTab = { href: string; label: string }
@@ -41,6 +42,12 @@ export const GOALS_TABS: SectionTab[] = [
   { href: "/goals/net-worth", label: "Net worth" },
 ]
 
+/** The household's shared shopping list, and what the grocery receipts show. */
+export const SHOPPING_TABS: SectionTab[] = [
+  { href: "/shopping", label: "List" },
+  { href: "/shopping/receipts", label: "Receipts" },
+]
+
 /** Everything that's setup: you and the household, the accounts and feeds, and the categories. */
 export const SETTINGS_TABS: SectionTab[] = [
   { href: "/settings", label: "General" },
@@ -58,13 +65,14 @@ export type NavItem = {
   tabs: SectionTab[]
 }
 
-/** The app's five places, in the sidebar and the phone's tab bar. */
+/** The app's six places, in the sidebar and the phone's tab bar. */
 export const NAV: NavItem[] = [
   { href: "/overview", label: "Home", icon: HouseIcon, tabs: [{ href: "/overview", label: "Home" }] },
   { href: "/pays", label: "Pays", icon: HandCoinsIcon, tabs: PAYS_TABS },
   { href: "/spending", label: "Spending", icon: ChartDonutIcon, tabs: SPENDING_TABS },
   { href: "/bills", label: "Bills", icon: ReceiptIcon, tabs: BILLS_TABS },
   { href: "/goals", label: "Goals", icon: TargetIcon, tabs: GOALS_TABS },
+  { href: "/shopping", label: "Shopping", icon: ShoppingCartIcon, tabs: SHOPPING_TABS },
 ]
 
 /** Settings, reached from the avatar rather than the main navigation. */

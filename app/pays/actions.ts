@@ -6,7 +6,7 @@ import type { ActionResult } from "@/app/actions"
 import { getUserId } from "@/lib/db"
 import { closeByRef } from "@/lib/household/messages"
 import { getMembers } from "@/lib/planning/data"
-import { logChange } from "@/lib/planning/plan-edit"
+import { approveChange, logChange, proposeUpsert } from "@/lib/planning/plan-edit"
 import { currentShortTerm, setShortTerm } from "@/lib/planning/short-term"
 import { askQuestion } from "@/lib/questions"
 
@@ -76,5 +76,25 @@ export async function askToAgree(memberId: string) {
       { askedVia: "member" }
     )
     return { questionId: q.id, updated: q.updated }
+  })
+}
+
+/**
+ * Choose the account a usual-split line goes into, so its moves can be tracked. It's a change to
+ * the usual split, so it's proposed like any other; when you can approve it (your own line, or a
+ * shared one), it's approved as you straight away, and otherwise it waits for its owner.
+ */
+export async function setLineAccount(planItemId: number, toAccountId: number) {
+  return run(async () => {
+    const you = await getUserId()
+    const { pending } = await proposeUpsert(
+      { id: planItemId, toAccountId },
+      { askedBy: you, madeBy: "you", reason: "Chose the account it goes into, in the app" }
+    )
+    if (!pending.shared && pending.approverId !== you) {
+      return { approved: false, approver: pending.approvableBy[0] ?? null }
+    }
+    await approveChange(pending.id, you, "you")
+    return { approved: true, approver: null }
   })
 }

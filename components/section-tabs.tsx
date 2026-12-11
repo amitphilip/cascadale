@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 
-import { activeTab, BILLS_TABS, GOALS_TABS, PAYS_TABS, SETTINGS_TABS, SPENDING_TABS } from "@/lib/nav"
+import { activeTab, BILLS_TABS, GOALS_TABS, PAYS_TABS, SETTINGS_TABS, SHOPPING_TABS, SPENDING_TABS } from "@/lib/nav"
 import { cn } from "@/lib/utils"
 
 const SECTIONS = {
@@ -12,11 +12,12 @@ const SECTIONS = {
   spending: { label: "Spending", tabs: SPENDING_TABS },
   bills: { label: "Bills", tabs: BILLS_TABS },
   goals: { label: "Goals", tabs: GOALS_TABS },
+  shopping: { label: "Shopping", tabs: SHOPPING_TABS },
   settings: { label: "Settings", tabs: SETTINGS_TABS },
 }
 
 /**
- * The tab strip at the top of a section (Pays, Spending, Bills, Goals or Settings). On a phone it scrolls
+ * The tab strip at the top of a section (Pays, Spending, Bills, Goals, Shopping or Settings). On a phone it scrolls
  * sideways within itself, and keeps the open tab in view.
  */
 export function SectionTabs({

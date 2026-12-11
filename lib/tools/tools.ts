@@ -31,6 +31,7 @@ import {
   BUDGET_PERIODS,
   GOAL_HORIZONS,
   GOAL_KINDS,
+  GROCERY_SECTIONS,
   ONE_OFF_FREQUENCIES,
   ONE_OFF_OUT_MODES,
   RECURRING_EVERY,
@@ -39,6 +40,17 @@ import {
   type OneOff,
 } from "@/lib/db/schema"
 import { closeGoal, listGoals, saveGoal } from "@/lib/goals"
+import {
+  addShoppingItems,
+  clearTicked,
+  deleteReceipt,
+  loadGroceryReport,
+  loadShopping,
+  markUsed,
+  removeShoppingItems,
+  saveReceipt,
+  tickShoppingItems,
+} from "@/lib/groceries-data"
 import { BUCKET_INFO, BUCKET_LIMIT, CONTEXT_BUCKETS, ENTRY_MAX } from "@/lib/household/buckets"
 import { getContext, retireContextEntry, saveContextEntry } from "@/lib/household/context"
 import { closeByRef } from "@/lib/household/messages"
@@ -98,7 +110,8 @@ export type { Tool }
 
 // Every tool Claude has over the household's money, defined once and built on the seven
 // concepts: categorisation, budgets, recurring payments, one-off payments, short- and
-// long-term goals, and each member's pay allocations, plus questions to Amit, Mary or both.
+// long-term goals, and each member's pay allocations, plus questions to Amit, Mary or both;
+// and, beside the money, the household's shopping list and grocery receipts.
 // Cascadale's MCP server (lib/mcp.ts) offers them to Claude, which asks the member before
 // any that changes data.
 
@@ -1240,6 +1253,108 @@ export const TOOLS: Tool[] = [
       }
       if (!kind || !content) throw new Error("A new item needs kind and content")
       return must<Note>(db.from("notes").insert(row).select(COLUMNS.notes).single())
+    },
+  }),
+
+  // ── Groceries and shopping ──
+
+  tool({
+    name: "get_shopping_list",
+    title: "Shopping list",
+    access: "read",
+    description:
+      "The household's shared shopping list: toGet by aisle section (each item's id, name, quantity, note), ticked (bought, not yet cleared), suggestions (products the receipts show they rebuy, due again by their usual gap: offer to add them), useSoon (perishables within Claude's estimated shelf life, soonest first, each with an approximate useBy: always say it's approximate, per useByNote), and groceriesBudget (what's left in the groceries budget this week or month, when there is one). Receipts are optional: with none, suggestions and useSoon are empty.",
+    run: () => loadShopping(),
+  }),
+
+  tool({
+    name: "update_shopping_list",
+    title: "Change the shopping list",
+    access: "list",
+    description:
+      "Change the shared shopping list, as a member asks: add things (one item per thing, quantity like \"2\" or \"1kg\"; give the aisle section, or leave it and it's placed from past receipts or the name; something already on the list isn't added twice), tick or untick by id, remove by id, clearTicked to clear everything ticked, and usedUp (useSoon ids from get_shopping_list) when they've used or thrown out a perishable. No confirmation needed: it's an everyday list.",
+    input: {
+      add: z
+        .array(
+          z.object({
+            name: z.string().trim().min(1).max(80),
+            quantity: z.string().trim().max(30).nullable().optional(),
+            section: z.enum(GROCERY_SECTIONS).nullable().optional(),
+            note: z.string().trim().max(200).nullable().optional(),
+          })
+        )
+        .max(50)
+        .optional(),
+      tick: z.array(z.number().int().positive()).max(100).optional(),
+      untick: z.array(z.number().int().positive()).max(100).optional(),
+      remove: z.array(z.number().int().positive()).max(100).optional(),
+      clearTicked: z.boolean().optional(),
+      usedUp: z.array(z.number().int().positive()).max(100).optional().describe("useSoon ids: used or thrown out"),
+    },
+    run: async ({ add, tick, untick, remove, clearTicked: clear, usedUp }) => {
+      const out: Record<string, unknown> = {}
+      if (add?.length) out.added = await addShoppingItems(add, "claude")
+      if (tick?.length) out.ticked = (await tickShoppingItems(tick, true)).map((i) => i.id)
+      if (untick?.length) out.unticked = (await tickShoppingItems(untick, false)).map((i) => i.id)
+      if (remove?.length) out.removed = (await removeShoppingItems(remove)).map((i) => i.id)
+      if (clear) out.cleared = (await clearTicked()).length
+      if (usedUp?.length) out.usedUp = (await Promise.all(usedUp.map((id) => markUsed(id, true)))).flat().map((i) => i.id)
+      const { toGet, count } = await loadShopping()
+      return { ...out, list: { toGet, count } }
+    },
+  }),
+
+  tool({
+    name: "save_receipt",
+    title: "Save a receipt",
+    access: "list",
+    description:
+      "Save a shop's receipt from a photo the member shares: read every line yourself and save it (no need to confirm or ask them anything). For each line: name as printed (tidied), product as the plain thing, the same every time (\"milk\", \"bananas\", \"toilet paper\"), quantity, price (the line's total after any discount on it), and section. For food that goes off, set perishable and shelfLifeDays: your own estimate of a typical shelf life from purchase, unopened and stored as usual (spinach 5, milk 7, bread 5, chicken 2, hard cheese 30); frozen, tinned and dry goods aren't perishable. Never ask the member for these. It finds the bank transaction that paid (exact total, within a few days) unless you give transactionId, and takes what it bought off the shopping list. Then say in a sentence or two what it shows, and that use-by dates are only approximate. With id, it replaces a receipt saved before.",
+    input: {
+      id: z.number().int().positive().optional().describe("A receipt saved before, to replace"),
+      store: z.string().trim().min(1).max(80).describe("\"Woolworths Ponsonby\", \"Pak'nSave\""),
+      purchasedOn: isoDate,
+      total: z.number().nonnegative().describe("What was paid, as on the receipt"),
+      transactionId: z.number().int().positive().nullable().optional(),
+      note: z.string().trim().max(300).nullable().optional(),
+      items: z
+        .array(
+          z.object({
+            name: z.string().trim().min(1).max(120),
+            product: z.string().trim().min(1).max(60),
+            quantity: z.number().positive().optional(),
+            price: z.number(),
+            section: z.enum(GROCERY_SECTIONS),
+            perishable: z.boolean().optional(),
+            shelfLifeDays: z.number().int().min(1).max(60).nullable().optional(),
+          })
+        )
+        .min(1)
+        .max(300),
+    },
+    run: (input) => saveReceipt(input),
+  }),
+
+  tool({
+    name: "get_grocery_report",
+    title: "Groceries from the receipts",
+    access: "read",
+    description:
+      "What the saved receipts show over the last few months: how much and how many receipts, spend by aisle section, the products that cost the most, prices that have moved 10% or more (price each, first to last; discounts skew it, so it's a guide), and each receipt with its lines and the bank transaction that paid. Only as complete as the receipts saved: say so when there are few.",
+    input: { months },
+    run: ({ months: m }) => loadGroceryReport(m ?? 3),
+  }),
+
+  tool({
+    name: "delete_receipt",
+    title: "Delete a receipt",
+    access: "list",
+    description: "Delete a receipt saved by mistake or twice, with its lines. What it took off the shopping list stays off.",
+    input: { id: z.number().int().positive() },
+    run: async ({ id }) => {
+      const gone = await deleteReceipt(id)
+      if (gone.length === 0) throw new Error("Receipt not found")
+      return { deleted: id }
     },
   }),
 ]

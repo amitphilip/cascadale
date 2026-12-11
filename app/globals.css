@@ -33,6 +33,15 @@
     --chart-3: #9bbcae;
     --chart-4: #b8c0ea;
     --chart-5: #d5d2c7;
+    /* eight lines on one chart: a fixed order, validated for colour-blind separation in both themes */
+    --series-1: #257de0;
+    --series-2: #f47230;
+    --series-3: #00b894;
+    --series-4: #f2a600;
+    --series-5: #ee7fac;
+    --series-6: #008a17;
+    --series-7: #6a4ce2;
+    --series-8: #ec4647;
     --radius: 0.75rem;
     --card-shadow: 0 0 0 1px rgb(27 32 29 / 0.05), 0 1px 2px 0 rgb(27 32 29 / 0.04), 0 4px 16px -6px rgb(27 32 29 / 0.06);
     --sidebar: #f0efe8;
@@ -71,6 +80,14 @@
     --chart-3: #3b5b4f;
     --chart-4: #3e4776;
     --chart-5: #3a3f3c;
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --series-3: #00a888;
+    --series-4: #d28e05;
+    --series-5: #e24d8b;
+    --series-6: #0aac23;
+    --series-7: #9887ef;
+    --series-8: #eb6263;
     --card-shadow: 0 0 0 1px rgb(255 255 255 / 0.06);
     --sidebar: #0d110f;
     --sidebar-foreground: #e8eae6;

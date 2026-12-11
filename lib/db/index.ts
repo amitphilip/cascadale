@@ -158,6 +158,11 @@ export const COLUMNS = {
   nudges: "id, kind, title, body, dedupeKey:dedupe_key, dueDate:due_date, createdAt:created_at, pushedAt:pushed_at, doneAt:done_at",
   notes:
     "id, kind, content, dueDate:due_date, affectsPlan:affects_plan, appliedAt:applied_at, ref, subject, payerMemberId:payer_member_id, addedBy:added_by, legacy, createdAt:created_at, resolvedAt:resolved_at, resolution",
+  shoppingItems:
+    "id, name, quantity, section, note, addedBy:added_by, addedVia:added_via, checkedAt:checked_at, checkedBy:checked_by, receiptId:receipt_id, clearedAt:cleared_at, createdAt:created_at",
+  receipts: "id, store, purchasedOn:purchased_on, total, transactionId:transaction_id, addedBy:added_by, note, createdAt:created_at",
+  receiptItems:
+    "id, receiptId:receipt_id, name, product, quantity, price, section, perishable, shelfLifeDays:shelf_life_days, usedAt:used_at",
 } as const
 
 export { schema }
