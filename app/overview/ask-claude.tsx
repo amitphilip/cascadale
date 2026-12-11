@@ -3,10 +3,9 @@
 import { useState } from "react"
 import { PaperPlaneRightIcon } from "@phosphor-icons/react"
 
+import { claudeChat as claude } from "@/components/ask-claude"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-
-const claude = (q: string) => `https://claude.ai/new?q=${encodeURIComponent(q)}`
 
 /** Claude sees Cascadale through its connector: a question opens a new chat there. */
 export function AskClaude() {
