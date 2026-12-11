@@ -30,7 +30,7 @@ import {
   type AkahuTokens,
 } from "../_shared/akahu.ts"
 import { runCorrections } from "./corrections.ts"
-import { pushPartnerMessages, runNudges } from "./nudges.ts"
+import { pushQuestions, runNudges } from "./nudges.ts"
 import { buildMatcher, merchantKey, type RuleLike } from "../_shared/rules.ts"
 import { pairTransfers } from "../_shared/transfers.ts"
 import {
@@ -409,8 +409,8 @@ async function syncUser(userId: string, runBy: RunBy, onlyAccountId?: number) {
     console.error(userId, "nudges", err)
     return 0
   })
-  const messages = await pushPartnerMessages(db, userId).catch((err) => {
-    console.error(userId, "partner messages", err)
+  const messages = await pushQuestions(db, userId).catch((err) => {
+    console.error(userId, "questions", err)
     return 0
   })
   return { inserted, categorized: categorized + transfers, failed, corrections, todos, nudges, messages, ...adopted }
