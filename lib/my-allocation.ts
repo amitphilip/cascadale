@@ -164,6 +164,7 @@ export type TrackedAllocation = {
   purpose: PlanPurpose | null
   /** where it goes, by account name, when the plan says */
   to: string | null
+  toAccountId: number | null
   amount: number
   every: PayEvery
   /** what the plan has for it this cycle */
@@ -382,6 +383,7 @@ export function myAllocation(input: {
           a.accountId !== null
             ? (input.accountName.get(a.accountId) ?? null)
             : null,
+        toAccountId: a.accountId,
         amount: a.amount!,
         every: a.every,
         ...s,
@@ -447,6 +449,7 @@ export function myAllocation(input: {
         title: a.title,
         purpose: a.purpose,
         to: null,
+        toAccountId: null,
         amount: a.amount!,
         every: a.every,
         planned,
@@ -493,6 +496,7 @@ export function myAllocation(input: {
         l.toAccountId !== null
           ? (input.accountName.get(l.toAccountId) ?? null)
           : null,
+      toAccountId: l.toAccountId,
       amount: l.amount,
       every: cycle.pay?.every ?? "month",
       ...s,

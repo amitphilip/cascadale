@@ -1,11 +1,13 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { ArrowsLeftRightIcon, CaretDownIcon, CheckCircleIcon, SparkleIcon } from "@phosphor-icons/react"
 
 import { moveTransaction, takeInCorrectionsNow, type MoveTarget } from "@/app/actions"
 import { CategoryPicker, type CategoryOption } from "@/components/category-picker"
-import { Meter } from "@/components/meter"
+import { Meter, type MeterTone } from "@/components/meter"
+import { categoryIcon } from "@/components/money-icons"
+import { Tile, TILE, TILE_GRID } from "@/components/tile"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -59,6 +61,18 @@ export function BudgetTracking({
   const lts = figures.leftToSpend
   const accountName = new Map(accounts.map((a) => [a.id, a.name]))
 
+  // Home's tiles link to a category's row: open it on arrival
+  useEffect(() => {
+    const key = decodeURIComponent(window.location.hash).replace(/^#track-row-/, "")
+    if (key && key !== window.location.hash && figures.rows.some((r) => r.key === key)) {
+      const frame = requestAnimationFrame(() => {
+        setOpen(key)
+        requestAnimationFrame(() => document.getElementById(`track-row-${key}`)?.scrollIntoView({ block: "start" }))
+      })
+      return () => cancelAnimationFrame(frame)
+    }
+  }, [figures.rows])
+
   return (
     <div className="grid gap-5">
       {lts.budgeted > 0 && (
@@ -74,6 +88,18 @@ export function BudgetTracking({
         </p>
       )}
 
+      <RingGrid
+        rows={figures.rows.filter((r) => r.group === "everyday")}
+        onPick={(key) => {
+          setOpen(key)
+          // let the row open before scrolling to it
+          requestAnimationFrame(() =>
+            document.getElementById(`track-row-${key}`)?.scrollIntoView({ behavior: "smooth", block: "start" })
+          )
+        }}
+        fmt={fmt}
+      />
+
       <Corrections waiting={waiting} />
 
       {GROUPS.map(({ group, title }) => {
@@ -84,7 +110,7 @@ export function BudgetTracking({
             <h3 className={EYEBROW}>{title}</h3>
             <ul className="-mx-2 grid">
               {rows.map((row) => (
-                <li key={row.key}>
+                <li key={row.key} id={`track-row-${row.key}`} className="scroll-mt-20">
                   <TrackRowView
                     row={row}
                     open={open === row.key}
@@ -109,6 +135,57 @@ export function BudgetTracking({
         fmt={fmt}
       />
     </div>
+  )
+}
+
+/** A row's colour: on pace, running ahead, or over. */
+function toneOf(row: TrackRow): MeterTone {
+  return row.pace === "over" ? "destructive" : row.pace === "ahead" ? "warning" : "positive"
+}
+
+/**
+ * Everyday spending at a glance: a ring per category, filled with what's spent of its budget,
+ * ticked where an even pace would be. Picking one opens its row below.
+ */
+function RingGrid({ rows, onPick, fmt }: { rows: TrackRow[]; onPick: (key: string) => void; fmt: MoneyFormat }) {
+  if (rows.length === 0) return null
+  const money = (n: number) => formatMoney(Math.round(n), fmt)
+  // budgeted first, the biggest budgets leading; then what has no budget, by spending
+  const sorted = [...rows].sort(
+    (a, b) => Number(b.budget !== null) - Number(a.budget !== null) || (b.budget ?? b.spent) - (a.budget ?? a.spent)
+  )
+  return (
+    <ul className={TILE_GRID} aria-label="Everyday spending by category">
+      {sorted.map((row) => {
+        const budgeted = row.budget !== null && row.budget > 0
+        const over = budgeted && row.spent > row.budget!
+        const left = budgeted ? row.budget! - row.spent : null
+        return (
+          <li key={row.key} className="min-w-0">
+            <button type="button" className={TILE} onClick={() => onPick(row.key)}>
+              <Tile
+                icon={categoryIcon(row.name)}
+                name={row.name}
+                amount={left === null ? money(row.spent) : over ? `${money(-left)} over` : `${money(left)} left`}
+                amountClassName={over ? "text-destructive" : row.pace === "ahead" ? "text-warning" : undefined}
+                caption={budgeted ? `of ${money(row.budget!)}${row.period === "week" ? " a week" : ""}` : "no budget"}
+                ring={
+                  budgeted
+                    ? {
+                        value: row.spent,
+                        max: row.budget!,
+                        mark: row.expected !== null ? row.expected / row.budget! : undefined,
+                        tone: toneOf(row),
+                        label: `${row.name}: ${money(row.spent)} of ${money(row.budget!)} this ${row.period}`,
+                      }
+                    : undefined
+                }
+              />
+            </button>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 
@@ -169,7 +246,7 @@ function TrackRowView({
   const money = (n: number) => formatMoney(Math.round(n), fmt)
   const exact = (n: number) => formatMoney(n, fmt)
   const over = row.budget !== null && row.spent > row.budget
-  const tone = row.pace === "over" ? "destructive" : row.pace === "ahead" ? "warning" : "positive"
+  const tone = toneOf(row)
   const panel = `track-${row.key}`
 
   const summary =

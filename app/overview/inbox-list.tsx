@@ -2,7 +2,15 @@
 
 import { useOptimistic, useState, useTransition } from "react"
 import Link from "next/link"
-import { BellRingingIcon, CaretRightIcon, CheckCircleIcon, CircleIcon, QuestionIcon, UsersIcon } from "@phosphor-icons/react"
+import {
+  BellRingingIcon,
+  CaretRightIcon,
+  CheckCircleIcon,
+  CircleIcon,
+  ListChecksIcon,
+  QuestionIcon,
+  UsersIcon,
+} from "@phosphor-icons/react"
 import { toast } from "sonner"
 
 import { answerInboxQuestion, completeInboxItem } from "@/app/inbox-actions"
@@ -20,6 +28,28 @@ type Reply = { value: boolean | number | string; note?: string; forBoth?: boolea
 
 /** Shown before "Show all". */
 const FIRST = 5
+
+/** Approvals of usual-split changes this many or more go together as one entry. */
+const BUNDLE_FROM = 3
+
+/** Approvals shown in a bundle before "Show all". */
+const BUNDLE_FIRST = 4
+
+const isSplitApproval = (r: InboxRow) => r.question?.kind === "approval" && r.question.refType === "pending_change"
+
+type Entry = { kind: "item"; item: InboxRow } | { kind: "bundle"; items: InboxRow[] }
+
+/** The inbox's entries: approvals of the usual split as one, where the first of them stood. */
+function entriesOf(rows: InboxRow[]): Entry[] {
+  const approvals = rows.filter(isSplitApproval)
+  if (approvals.length < BUNDLE_FROM) return rows.map((item) => ({ kind: "item", item }))
+  const out: Entry[] = []
+  for (const item of rows) {
+    if (!isSplitApproval(item)) out.push({ kind: "item", item })
+    else if (item === approvals[0]) out.push({ kind: "bundle", items: approvals })
+  }
+  return out
+}
 
 /**
  * Everything that needs you, most urgent first: questions waiting on you (answered here),
@@ -52,29 +82,97 @@ export function InboxList({ items, today, locale }: { items: InboxRow[]; today: 
     })
   }
 
-  const visible = all ? shown : shown.slice(0, FIRST)
+  const entries = entriesOf(shown)
+  const visible = all ? entries : entries.slice(0, FIRST)
+  const answer = (item: InboxRow, reply: Reply) =>
+    run(item, () => answerInboxQuestion({ id: item.question!.id, ...reply }), "Answered")
+  const done = (item: InboxRow) =>
+    run(item, () => completeInboxItem(item.key), item.source === "nudge" ? "Dismissed" : "Done")
   return (
     <div className="grid gap-2">
       <ul className="-mx-2 grid divide-y divide-border/70">
-        {visible.map((item) => (
-          <InboxEntry
-            key={item.key}
-            item={item}
-            today={today}
-            locale={locale}
-            onDone={() => run(item, () => completeInboxItem(item.key), item.source === "nudge" ? "Dismissed" : "Done")}
-            onAnswer={(reply) =>
-              run(item, () => answerInboxQuestion({ id: item.question!.id, ...reply }), "Answered")
-            }
-          />
-        ))}
+        {visible.map((e) =>
+          e.kind === "bundle" ? (
+            <ApprovalBundle key="bundle" items={e.items} onAnswer={answer} />
+          ) : (
+            <InboxEntry
+              key={e.item.key}
+              item={e.item}
+              today={today}
+              locale={locale}
+              onDone={() => done(e.item)}
+              onAnswer={(reply) => answer(e.item, reply)}
+            />
+          )
+        )}
       </ul>
-      {shown.length > FIRST && (
+      {entries.length > FIRST && (
         <Button variant="ghost" size="sm" className="-ml-1 justify-self-start text-primary" onClick={() => setAll((v) => !v)}>
-          {all ? "Show fewer" : `Show all ${shown.length}`}
+          {all ? "Show fewer" : `Show all ${entries.length}`}
         </Button>
       )}
     </div>
+  )
+}
+
+/**
+ * Many changes to the usual split waiting on you, as one entry: a line each, with Approve and
+ * Reject. Each answer is yours alone; a change for both of you still waits on the other.
+ */
+function ApprovalBundle({ items, onAnswer }: { items: InboxRow[]; onAnswer: (item: InboxRow, reply: Reply) => void }) {
+  const [all, setAll] = useState(false)
+  const visible = all ? items : items.slice(0, BUNDLE_FIRST)
+  const from = new Set(items.map((i) => i.question!.from))
+  return (
+    <li className="my-1 grid gap-1 rounded-xl bg-accent py-1.5">
+      <div className="flex items-start gap-1">
+        <span className="flex size-11 shrink-0 items-center justify-center" aria-hidden>
+          <ListChecksIcon weight="duotone" className="size-5 text-primary" />
+        </span>
+        <div className="grid min-w-0 flex-1 gap-0.5 py-2.5 pr-3">
+          <span className="text-[0.6875rem] font-semibold tracking-[0.06em] text-primary uppercase">
+            {from.size === 1 ? `${[...from][0]} asks` : "Changes to approve"}
+          </span>
+          <span className="font-medium text-pretty">
+            {items.length} changes to the usual split need your yes
+          </span>
+          <span className="text-sm text-pretty text-muted-foreground">
+            Each changes one line of how your pays are divided.{" "}
+            <Link href="/pays/split" className="font-medium text-foreground underline-offset-4 hover:underline">
+              See the usual split
+            </Link>
+          </span>
+        </div>
+      </div>
+      <ul className="grid divide-y divide-foreground/6 pr-2 pl-12">
+        {visible.map((item) => (
+          <li key={item.key} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-2">
+            <span className="grid min-w-0 flex-1 basis-56">
+              <span className="text-sm font-medium text-pretty">{item.title.replace(/^Approve:\s*/i, "")}</span>
+              {item.detail && <span className="line-clamp-2 text-xs text-pretty text-muted-foreground">{item.detail}</span>}
+            </span>
+            <span className="flex shrink-0 gap-1.5">
+              <Button size="sm" onClick={() => onAnswer(item, { value: "approve" })}>
+                Approve
+              </Button>
+              <Button variant="outline" size="sm" className="bg-card" onClick={() => onAnswer(item, { value: "reject" })}>
+                Reject
+              </Button>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {items.length > BUNDLE_FIRST && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="ml-11 justify-self-start text-primary"
+          onClick={() => setAll((v) => !v)}
+        >
+          {all ? "Show fewer" : `Show all ${items.length}`}
+        </Button>
+      )}
+    </li>
   )
 }
 
