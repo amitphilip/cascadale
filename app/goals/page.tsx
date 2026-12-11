@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 
-import { Meter } from "@/components/meter"
+import { Ring } from "@/components/ring"
 import { PageHeader } from "@/components/page-header"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -147,9 +147,24 @@ function GoalCard({
       </CardHeader>
       <CardContent className="grid gap-3 text-sm">
         {g.current !== null ? (
-          <div className="grid gap-1.5">
-            <p className="flex items-baseline justify-between gap-3 tabular-nums">
-              <span className="font-heading text-2xl font-semibold">{money(g.current)}</span>
+          <div className="flex items-center gap-4">
+            {!payDown && g.target !== null && g.target > 0 && (
+              <Ring
+                value={g.current}
+                max={g.target}
+                // amber while the usual split puts in less than it needs
+                tone={g.current >= g.target ? "positive" : enough ? "positive" : "warning"}
+                size={72}
+                thickness={6}
+                label={`${money(g.current)} of ${money(g.target)}`}
+              >
+                <span className="text-sm font-semibold tabular-nums">
+                  {Math.min(100, Math.round((g.current / g.target) * 100))}%
+                </span>
+              </Ring>
+            )}
+            <p className="grid gap-0.5 tabular-nums">
+              <span className="font-heading text-2xl leading-none font-semibold">{money(g.current)}</span>
               <span className="text-muted-foreground">
                 {payDown
                   ? g.target
@@ -160,9 +175,6 @@ function GoalCard({
                     : "saved"}
               </span>
             </p>
-            {!payDown && g.target !== null && (
-              <Meter value={g.current} max={g.target} tone="positive" label={`${money(g.current)} of ${money(g.target)}`} className="h-2" />
-            )}
           </div>
         ) : (
           <p className="text-muted-foreground">
