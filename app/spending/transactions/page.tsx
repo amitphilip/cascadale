@@ -78,7 +78,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
       if (val && k !== "page") p.set(k, val)
     }
     if (page > 1) p.set("page", String(page))
-    return `/transactions?${p}`
+    return `/spending/transactions?${p}`
   }
 
   const addButton = (
@@ -106,10 +106,10 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
           <span className="text-muted-foreground">
             Showing transactions categorized by one rule.
           </span>
-          <Button variant="link" size="sm" className="h-auto p-0" nativeButton={false} render={<Link href="/review" />}>
+          <Button variant="link" size="sm" className="h-auto p-0" nativeButton={false} render={<Link href="/spending/review" />}>
             Back to review
           </Button>
-          <Button variant="link" size="sm" className="h-auto p-0 sm:ml-auto" nativeButton={false} render={<Link href="/transactions" />}>
+          <Button variant="link" size="sm" className="h-auto p-0 sm:ml-auto" nativeButton={false} render={<Link href="/spending/transactions" />}>
             Clear
           </Button>
         </div>

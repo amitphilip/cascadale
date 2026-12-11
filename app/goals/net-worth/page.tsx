@@ -43,7 +43,7 @@ export default async function NetWorthPage() {
           {rows.map((a) => (
             <div key={a.id} className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <Link href={`/transactions?account=${a.id}`} className="font-medium hover:underline">
+                <Link href={`/spending/transactions?account=${a.id}`} className="font-medium hover:underline">
                   {a.name}
                 </Link>
                 <div className="text-xs text-muted-foreground">

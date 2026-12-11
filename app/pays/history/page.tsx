@@ -70,7 +70,7 @@ export default async function AllocationsPage({ searchParams }: { searchParams: 
               size="sm"
               variant={m.id === chosen ? "default" : "outline"}
               nativeButton={false}
-              render={<Link href={m.id === you ? "/plan/allocations" : `/plan/allocations?member=${m.id}`} />}
+              render={<Link href={m.id === you ? "/pays/history" : `/pays/history?member=${m.id}`} />}
             >
               {m.id === you ? "You" : m.name}
             </Button>

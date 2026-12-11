@@ -25,22 +25,28 @@ const TONE: Record<AllocationStatus, MeterTone> = {
 }
 
 /** Opens a chat in Claude, with the Cascadale connector, about this pay's allocation. */
-const TALK_IT_THROUGH = `https://claude.ai/new?q=${encodeURIComponent(
+export const TALK_IT_THROUGH = `https://claude.ai/new?q=${encodeURIComponent(
   "Let's do my pay check-in and agree my allocation for this pay."
 )}`
 
-/** The My view's top card: what the plan does with your pay this pay cycle, and how it's going. */
+/** A member's pay this pay cycle: what the usual split and this pay's own lines do with it, and how it's going. */
 export function MyAllocationCard({
   allocation: a,
   name,
   today,
   fmt,
+  footer = true,
+  children,
 }: {
   allocation: MyAllocationView
-  /** your name */
+  /** whose pay it is */
   name: string
   today: string
   fmt: MoneyFormat
+  /** the link through to Pays, on Home */
+  footer?: boolean
+  /** shown under the heading: whether it's agreed, and the buttons to agree it */
+  children?: React.ReactNode
 }) {
   const money = (n: number) => formatMoney(Math.round(n), fmt)
   const day = (iso: string) =>
@@ -70,12 +76,12 @@ export function MyAllocationCard({
             {name}&rsquo;s allocation
           </h2>
           <p className="text-sm text-pretty text-muted-foreground">
-            The plan doesn&rsquo;t move anything out of your accounts yet.{" "}
+            Your usual split doesn&rsquo;t move anything out of your accounts yet.{" "}
             <Link
-              href="/plan"
+              href="/pays/split"
               className="font-medium text-foreground underline-offset-4 hover:underline"
             >
-              Set up the plan
+              Set up your usual split
             </Link>{" "}
             with Claude
             and each allocation from your pay shows here, with how it&rsquo;s
@@ -127,12 +133,12 @@ export function MyAllocationCard({
           {a.shortTerm.agreedAt ? (
             <p className="text-pretty">
               <span className="font-semibold">Agreed {short(a.shortTerm.agreedAt.slice(0, 10))}: </span>
-              {a.shortTerm.summary ?? "the plan's moves, with this pay's own lines below."}
+              {a.shortTerm.summary ?? "the usual split, with this pay's own lines below."}
             </p>
           ) : (
             <p className="text-pretty">
               <span className="font-semibold">Not agreed yet. </span>
-              Until you agree this pay&rsquo;s allocation, the plan&rsquo;s moves apply.
+              Until this pay&rsquo;s allocation is agreed, the usual split applies.
             </p>
           )}
           {a.shortTerm.agreedAt && a.shortTerm.stale && (
@@ -140,17 +146,19 @@ export function MyAllocationCard({
               A pay or a move has come in since this was agreed. Ask Claude to look at it again.
             </p>
           )}
-          <div className="flex flex-wrap gap-x-4 gap-y-1">
-            <a
-              href={TALK_IT_THROUGH}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-fit text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-            >
-              {a.shortTerm.agreedAt ? "Something off? Talk it through with Claude" : "Agree it with Claude"}
-            </a>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            {children ?? (
+              <a
+                href={TALK_IT_THROUGH}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-fit text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+              >
+                {a.shortTerm.agreedAt ? "Something off? Talk it through with Claude" : "Agree it with Claude"}
+              </a>
+            )}
             <Link
-              href="/plan/allocations"
+              href="/pays/history"
               className="w-fit text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
             >
               Pay by pay history
@@ -159,8 +167,8 @@ export function MyAllocationCard({
         </div>
 
         <div className="grid gap-6 sm:grid-cols-3 sm:gap-8">
-          <section className="grid content-start gap-2" aria-label="Your pay">
-            <p className={EYEBROW}>Your pay</p>
+          <section className="grid content-start gap-2" aria-label="Pay">
+            <p className={EYEBROW}>Pay</p>
             <p className="font-heading text-3xl leading-none font-semibold tracking-[-0.015em] tabular-nums">
               {money(a.pay.total)}
             </p>
@@ -201,9 +209,9 @@ export function MyAllocationCard({
 
           <section
             className="grid content-start gap-2"
-            aria-label="Left for your spending"
+            aria-label="Left for spending"
           >
-            <p className={EYEBROW}>Your spending</p>
+            <p className={EYEBROW}>Spending</p>
             <p
               className={cn(
                 "font-heading text-3xl leading-none font-semibold tracking-[-0.015em] tabular-nums",
@@ -231,7 +239,7 @@ export function MyAllocationCard({
                     ? "warning"
                     : "primary"
               }
-              label={`${money(spending.spent)} spent of ${money(spending.allowance)} left for your spending`}
+              label={`${money(spending.spent)} spent of ${money(spending.allowance)} left for spending`}
               className="mt-1 h-2"
             />
           </section>
@@ -240,7 +248,7 @@ export function MyAllocationCard({
         <div className="grid gap-5 border-t pt-5 lg:grid-cols-2 lg:gap-8">
           {(a.moves.length > 0 || a.otherMoves.parts.length > 0) && (
             <Group
-              title="From your pay"
+              title="From the pay"
               items={a.moves}
               extras={a.otherMoves.parts}
               paced
@@ -250,7 +258,7 @@ export function MyAllocationCard({
           )}
           {a.bills.length > 0 && (
             <Group
-              title="Paid from your account"
+              title="Bills from these accounts"
               items={a.bills}
               period={period}
               money={money}
@@ -258,14 +266,14 @@ export function MyAllocationCard({
           )}
         </div>
 
-        <div className="border-t pt-4 text-sm">
+        {footer && <div className="border-t pt-4 text-sm">
           <Link
-            href="/plan"
+            href="/pays"
             className="inline-flex min-h-10 w-fit items-center gap-1 font-medium underline-offset-4 hover:underline"
           >
-            The whole plan <CaretRightIcon aria-hidden />
+            This pay for both of you <CaretRightIcon aria-hidden />
           </Link>
-        </div>
+        </div>}
       </CardContent>
     </Card>
   )

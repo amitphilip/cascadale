@@ -131,7 +131,7 @@ function ReviewRowView({
         </Badge>
       </TableCell>
       <TableCell className="text-right tabular-nums">
-        <Link href={`/transactions?rule=${row.id}`} className="underline-offset-4 hover:underline">
+        <Link href={`/spending/transactions?rule=${row.id}`} className="underline-offset-4 hover:underline">
           {row.txCount}
         </Link>
         {row.autoCount < row.txCount && (
@@ -319,7 +319,7 @@ function ReviewCard({
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         <Badge variant={row.source === "ai" ? "secondary" : "outline"}>{SOURCE_LABEL[row.source]}</Badge>
-        <Link href={`/transactions?rule=${row.id}`} className="underline-offset-4 hover:underline">
+        <Link href={`/spending/transactions?rule=${row.id}`} className="underline-offset-4 hover:underline">
           {row.txCount} transactions
         </Link>
         <span className="tabular-nums">{formatMoney(row.total, fmt, { signed: true })}</span>

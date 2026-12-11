@@ -91,7 +91,7 @@ export async function getInbox(): Promise<InboxItem[]> {
       detail: n.body,
       dueDate: n.dueDate,
       createdAt: n.createdAt,
-      href: n.kind === "payday" ? "/plan" : null,
+      href: n.kind === "payday" ? "/pays" : null,
     })
   }
 
@@ -105,7 +105,7 @@ export async function getInbox(): Promise<InboxItem[]> {
       detail: "Synced transactions with no category, so budgets miss them.",
       dueDate: null,
       createdAt: uncategorized[0].createdAt,
-      href: "/review",
+      href: "/spending/review",
     })
   }
 

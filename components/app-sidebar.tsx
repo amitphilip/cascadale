@@ -2,8 +2,8 @@
 
 import { useEffect } from "react"
 import Link from "next/link"
-import { usePathname, useRouter } from "next/navigation"
-import { SignOutIcon } from "@phosphor-icons/react"
+import { usePathname } from "next/navigation"
+import { CaretUpDownIcon } from "@phosphor-icons/react"
 
 import {
   Sidebar,
@@ -19,22 +19,21 @@ import {
   useSidebar,
   SidebarRail,
 } from "@/components/ui/sidebar"
-import { signOut } from "@/app/actions"
-import { useServerAction } from "@/hooks/use-server-action"
+import { AccountMenu, Avatar } from "@/components/account-menu"
 import { LogoMark } from "@/components/logo"
 import { inSection, NAV } from "@/lib/nav"
 
 export function AppSidebar({
   uncategorized,
+  name,
   email,
 }: {
   uncategorized: number
+  name: string
   email: string | null
 }) {
   const pathname = usePathname()
-  const router = useRouter()
   const { setOpenMobile } = useSidebar()
-  const { pending, execute } = useServerAction()
 
   // close the mobile drawer after navigating
   useEffect(() => {
@@ -85,7 +84,7 @@ export function AppSidebar({
                     <item.icon />
                     <span>{item.label}</span>
                   </SidebarMenuButton>
-                  {item.href === "/money" && uncategorized > 0 && (
+                  {item.href === "/spending" && uncategorized > 0 && (
                     <SidebarMenuBadge title="Uncategorized transactions">
                       {uncategorized}
                     </SidebarMenuBadge>
@@ -99,21 +98,20 @@ export function AppSidebar({
       <SidebarFooter>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton
-              tooltip={email ? `Sign out ${email}` : "Sign out"}
-              disabled={pending}
-              onClick={() =>
-                execute(() => signOut(), {
-                  onSuccess: () => {
-                    router.replace("/sign-in")
-                    router.refresh()
-                  },
-                })
-              }
+            <AccountMenu
+              name={name}
+              email={email}
+              side="right"
+              align="end"
+              trigger={<SidebarMenuButton size="lg" tooltip={`${name}: settings and sign out`} />}
             >
-              <SignOutIcon />
-              <span className="truncate">Sign out</span>
-            </SidebarMenuButton>
+              <Avatar name={name} />
+              <span className="grid min-w-0 flex-1 text-left leading-tight">
+                <span className="truncate text-sm font-medium">{name}</span>
+                <span className="truncate text-xs text-muted-foreground">Settings</span>
+              </span>
+              <CaretUpDownIcon className="ml-auto text-muted-foreground" />
+            </AccountMenu>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>

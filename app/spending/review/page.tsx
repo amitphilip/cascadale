@@ -52,7 +52,7 @@ export default async function ReviewPage({
     if (f !== "all") p.set("filter", f)
     if (v !== "list") p.set("view", v)
     if (q) p.set("q", q)
-    return p.size ? `/review?${p}` : "/review"
+    return p.size ? `/spending/review?${p}` : "/spending/review"
   }
 
   const showUncategorized = filter === "all" || filter === "uncategorized"

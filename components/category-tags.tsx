@@ -31,7 +31,7 @@ export function CategoryTags({ tags, categoryId }: { tags: Tag[]; categoryId: nu
           className="font-normal text-muted-foreground capitalize"
           title={`${t.kind === "contains" ? "Your rule" : t.source === "ai" ? "From AI" : "Learned"} · ${t.txCount} transactions`}
         >
-          <Link href={`/transactions?rule=${t.id}`} className="flex items-center gap-1">
+          <Link href={`/spending/transactions?rule=${t.id}`} className="flex items-center gap-1">
             {t.source === "ai" && <SparkleIcon data-icon="inline-start" />}
             {t.kind === "contains" ? `“${t.pattern}”` : t.pattern}
             <span className="tabular-nums opacity-70">{t.txCount}</span>
@@ -50,7 +50,7 @@ export function CategoryTags({ tags, categoryId }: { tags: Tag[]; categoryId: nu
         <Badge
           variant="ghost"
           className="font-normal text-muted-foreground"
-          render={<Link href={`/review?view=category#cat-${categoryId}`} />}
+          render={<Link href={`/spending/review?view=category#cat-${categoryId}`} />}
         >
           +{rest} more
         </Badge>

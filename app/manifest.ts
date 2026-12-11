@@ -23,10 +23,10 @@ export default function manifest(): MetadataRoute.Manifest {
       },
     ],
     shortcuts: [
-      { name: "Plan", url: "/plan" },
-      { name: "Budgets", url: "/plan/budgets" },
-      { name: "Transactions", url: "/transactions" },
-      { name: "Settings", url: "/settings" },
+      { name: "This pay", url: "/pays" },
+      { name: "Spending", url: "/spending" },
+      { name: "Bills", url: "/bills" },
+      { name: "Goals", url: "/goals" },
     ],
   }
 }

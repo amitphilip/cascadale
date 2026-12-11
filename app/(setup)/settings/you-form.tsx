@@ -4,22 +4,10 @@ import { saveMyPrefs } from "@/app/actions"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { useServerAction } from "@/hooks/use-server-action"
 import type { HomeView } from "@/lib/views"
 
-const VIEW_ITEMS = [
-  { value: "me", label: "My own money" },
-  { value: "family", label: "The family’s" },
-]
-
-/** Your name and the view the app opens on for you. */
+/** Your name. Home is always yours: your pay, then the household's month. */
 export function YouForm({ name, homeView }: { name: string; homeView: HomeView }) {
   const { pending, execute } = useServerAction()
   return (
@@ -29,7 +17,7 @@ export function YouForm({ name, homeView }: { name: string; homeView: HomeView }
           () =>
             saveMyPrefs({
               name: String(form.get("name") ?? ""),
-              homeView: String(form.get("homeView") ?? "family"),
+              homeView,
             }),
           { success: "Saved" }
         )
@@ -40,25 +28,7 @@ export function YouForm({ name, homeView }: { name: string; homeView: HomeView }
         <Field>
           <FieldLabel htmlFor="name">Your name</FieldLabel>
           <Input id="name" name="name" defaultValue={name} maxLength={40} className="w-56" />
-          <FieldDescription>Shown on your view, to your partner and to Claude.</FieldDescription>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="homeView">Open the app on</FieldLabel>
-          <Select name="homeView" items={VIEW_ITEMS} defaultValue={homeView}>
-            <SelectTrigger id="homeView" className="w-56">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {VIEW_ITEMS.map((v) => (
-                <SelectItem key={v.value} value={v.value}>
-                  {v.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <FieldDescription>
-            The other view is a tap away on Home.
-          </FieldDescription>
+          <FieldDescription>Shown on Home, to your partner and to Claude.</FieldDescription>
         </Field>
       </FieldGroup>
       <Button type="submit" disabled={pending} className="w-fit">
