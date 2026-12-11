@@ -146,11 +146,15 @@ export const COLUMNS = {
   categoryProjections:
     "categoryId:category_id, basis, growthRate:growth_rate, amount, updatedAt:updated_at",
   oneOffs:
-    "id, name, total, accountId:account_id, startDate:start_date, finishDate:finish_date, outMode:out_mode, outEvery:out_every, inEvery:in_every, setAside:set_aside, note, createdAt:created_at",
+    "id, name, total, accountId:account_id, startDate:start_date, finishDate:finish_date, outMode:out_mode, outEvery:out_every, inEvery:in_every, setAside:set_aside, note, payerMemberId:payer_member_id, createdAt:created_at",
   plans:
     "id, goals, summary, verdict, verdictNote:verdict_note, goalChecks:goal_checks, figures, madeBy:made_by, createdAt:created_at",
   planItems:
-    "id, planId:plan_id, kind, purpose, title, detail, amount, every, categoryId:category_id, oneOffId:one_off_id, accountId:account_id, fromAccountId:from_account_id, fromMemberId:from_member_id, startDate:start_date, endDate:end_date, target, notes, matchKeys:match_keys, dueDate:due_date, doneAt:done_at, removedAt:removed_at, updatedAt:updated_at, position",
+    "id, planId:plan_id, kind, purpose, title, detail, amount, every, categoryId:category_id, oneOffId:one_off_id, accountId:account_id, fromAccountId:from_account_id, fromMemberId:from_member_id, startDate:start_date, endDate:end_date, target, notes, matchKeys:match_keys, dueDate:due_date, doneAt:done_at, recurringPaymentId:recurring_payment_id, goalId:goal_id, removedAt:removed_at, updatedAt:updated_at, position",
+  recurringPayments:
+    "id, name, amount, every, nextDate:next_date, accountId:account_id, payerMemberId:payer_member_id, categoryId:category_id, matchKeys:match_keys, savedInAccountId:saved_in_account_id, notes, endedOn:ended_on, createdAt:created_at, updatedAt:updated_at",
+  goals:
+    "id, name, horizon, kind, target, targetDate:target_date, accountId:account_id, ownerMemberId:owner_member_id, forWhom:for_whom, notes, achievedAt:achieved_at, endedAt:ended_at, createdAt:created_at, updatedAt:updated_at",
   nudges: "id, kind, title, body, dedupeKey:dedupe_key, dueDate:due_date, createdAt:created_at, pushedAt:pushed_at, doneAt:done_at",
   notes:
     "id, kind, content, dueDate:due_date, affectsPlan:affects_plan, appliedAt:applied_at, ref, subject, payerMemberId:payer_member_id, addedBy:added_by, legacy, createdAt:created_at, resolvedAt:resolved_at, resolution",

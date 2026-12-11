@@ -253,43 +253,48 @@ async function pushAll(db: Db, subs: Sub[], message: { title: string; body: stri
   }
 }
 
-/** Partner messages older than this are no longer pushed: they wait in the inbox. */
-const MESSAGE_PUSH_DAYS = 3
+/** Questions older than this are no longer pushed: they wait in the inbox. */
+const QUESTION_PUSH_DAYS = 3
 
 /**
- * Push each open partner message not pushed yet to its recipient's own devices, once. The
- * recipient answers it in Home's inbox or their next check-in with Claude. Best effort:
- * returns how many were pushed.
+ * Push each open question not pushed yet to its recipients' own devices, once: the member
+ * it's for, or for a question to both, each member but the one who asked. They answer it in
+ * Home's inbox or with Claude. Best effort: returns how many were pushed.
  */
-export async function pushPartnerMessages(db: Db, userId: string) {
+export async function pushQuestions(db: Db, userId: string) {
   const vapid = vapidKeys()
   if (!vapid) return 0
-  const since = new Date(Date.now() - MESSAGE_PUSH_DAYS * 86_400_000).toISOString()
-  const messages = await must<{ id: number; to_member_id: string; from_member_id: string; title: string; body: string | null }[]>(
+  const since = new Date(Date.now() - QUESTION_PUSH_DAYS * 86_400_000).toISOString()
+  const questions = await must<
+    { id: number; to_member_id: string | null; asked_via: string; asked_by: string | null; question: string; detail: string | null }[]
+  >(
     db
-      .from("partner_messages")
-      .select("id, to_member_id, from_member_id, title, body")
+      .from("questions")
+      .select("id, to_member_id, asked_via, asked_by, question, detail")
       .eq("user_id", userId)
       .eq("status", "open")
       .is("pushed_at", null)
       .gte("created_at", since)
       .order("id")
   )
-  if (!messages.length) return 0
+  if (!questions.length) return 0
   const [subs, members] = await Promise.all([
     subscriptions(db, userId),
     must<{ user_id: string; name: string | null }[]>(
-      db.from("user_prefs").select("user_id, name").in("user_id", [...new Set(messages.map((m) => m.from_member_id))])
+      db.from("user_prefs").select("user_id, name").in("user_id", [...new Set(questions.map((q) => q.asked_by).filter((x): x is string => !!x))])
     ),
   ])
   const name = new Map(members.map((m) => [m.user_id, m.name?.trim() || null]))
-  for (const m of messages) {
-    const theirs = subs.filter((s) => s.member_id === m.to_member_id)
-    const from = name.get(m.from_member_id) ?? "Your partner"
-    const body = (m.body ?? "Open Cascadale to approve, reject or reply.").slice(0, 160)
-    if (theirs.length) await pushAll(db, theirs, { title: `${from}: ${m.title}`, body, url: "/overview", tag: `message:${m.id}` }, vapid)
+  for (const q of questions) {
+    const theirs = subs.filter((s) =>
+      q.to_member_id ? s.member_id === q.to_member_id : !(q.asked_via === "member" && s.member_id === q.asked_by)
+    )
+    const from =
+      q.asked_via === "claude" ? "Claude" : q.asked_via === "app" ? "Cascadale" : ((q.asked_by && name.get(q.asked_by)) ?? "Your partner")
+    const body = (q.detail ?? "Open Cascadale to answer.").slice(0, 160)
+    if (theirs.length) await pushAll(db, theirs, { title: `${from}: ${q.question}`.slice(0, 120), body, url: "/overview", tag: `question:${q.id}` }, vapid)
     // marked either way: one with no device to push to waits in the inbox
-    await must(db.from("partner_messages").update({ pushed_at: new Date().toISOString() }).eq("id", m.id))
+    await must(db.from("questions").update({ pushed_at: new Date().toISOString() }).eq("id", q.id))
   }
-  return messages.length
+  return questions.length
 }

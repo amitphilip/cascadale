@@ -187,14 +187,77 @@ export type OneOff = {
   /** already in the account for it when it was added */
   setAside: number
   note: string | null
+  /** who pays it; null when it's shared */
+  payerMemberId: string | null
   createdAt: string
 }
 
 export const PLAN_VERDICTS = ["realistic", "stretch", "unrealistic"] as const
 export type PlanVerdict = (typeof PLAN_VERDICTS)[number]
 
-export const PLAN_PURPOSES = ["bills", "budget", "one_off", "savings", "goal", "buffer", "debt"] as const
+/**
+ * What a line of a member's usual split funds: a recurring payment, spending money for the
+ * budgets (to the everyday account or the card), a one-off payment or a goal. The rest are
+ * the purposes of plans made before the seven concepts, kept for their history.
+ */
+export const SPLIT_PURPOSES = ["recurring", "spending", "one_off", "goal"] as const
+export type SplitPurpose = (typeof SPLIT_PURPOSES)[number]
+export const PLAN_PURPOSES = [...SPLIT_PURPOSES, "bills", "budget", "savings", "buffer", "debt"] as const
 export type PlanPurpose = (typeof PLAN_PURPOSES)[number]
+
+export const RECURRING_EVERY = ["week", "fortnight", "month", "quarter", "year"] as const
+export type RecurringEvery = (typeof RECURRING_EVERY)[number]
+
+/** A bill that repeats (recurring_payments), with the account it's paid from and whose pay covers it. */
+export type RecurringPayment = {
+  id: number
+  name: string
+  /** the usual amount each time, positive */
+  amount: number
+  every: RecurringEvery
+  nextDate: string | null
+  /** the account it's paid from */
+  accountId: number | null
+  /** whose pay covers it; null when it's shared */
+  payerMemberId: string | null
+  categoryId: number | null
+  /** merchant keys, or "to:<account id>" for a transfer */
+  matchKeys: string[]
+  /** for a quarterly or yearly one: the account it's saved up in between */
+  savedInAccountId: number | null
+  notes: string | null
+  endedOn: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export const GOAL_HORIZONS = ["short", "long"] as const
+export type GoalHorizon = (typeof GOAL_HORIZONS)[number]
+export const GOAL_KINDS = ["save", "pay_down"] as const
+export type GoalKind = (typeof GOAL_KINDS)[number]
+
+/** What the household chooses to save for, or a debt to pay down (goals). */
+export type Goal = {
+  id: number
+  name: string
+  /** short: within about a year; long: years */
+  horizon: GoalHorizon
+  kind: GoalKind
+  /** save: the amount to reach; pay_down: the balance to bring the debt to (null: zero) */
+  target: number | null
+  targetDate: string | null
+  /** where it's held (save), or the debt (pay_down) */
+  accountId: number | null
+  /** whose goal it is; null for the family's */
+  ownerMemberId: string | null
+  /** who it's for, when that's someone else */
+  forWhom: string | null
+  notes: string | null
+  achievedAt: string | null
+  endedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
 
 export const PLAN_EVERY = ["week", "fortnight", "month", "once"] as const
 export type PlanEvery = (typeof PLAN_EVERY)[number]
@@ -259,6 +322,9 @@ export type PlanItem = {
   matchKeys: string[]
   dueDate: string | null
   doneAt: string | null
+  /** the recurring payment or goal this line of the usual split funds */
+  recurringPaymentId: number | null
+  goalId: number | null
   /** soft-deleted: kept for its history, no longer part of the plan */
   removedAt: string | null
   updatedAt: string | null

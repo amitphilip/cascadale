@@ -1,23 +1,15 @@
 import "server-only"
 
 import { getUserId } from "@/lib/db"
-import { confirmContextEntry } from "@/lib/household/context"
-import { closeMessage, getMessage, type MessageStatus } from "@/lib/household/messages"
-import { approveChange, rejectChange } from "@/lib/planning/plan-edit"
+import { getMessage } from "@/lib/household/messages"
+import { answerQuestion, getQuestion, withdrawQuestion } from "@/lib/questions"
 
-// Acting on a partner message, as its recipient: approving or rejecting what it's about
-// does that thing too (a pending plan or income change, a context entry about them), so
-// one answer settles both.
+// Acting on a partner message, as its recipient: messages are questions now
+// (lib/questions.ts), so this answers the question, and approving or rejecting what it's
+// about (a pending plan or income change, a context entry about them) does that too.
 
 export const RESPONSES = ["approve", "reject", "reply", "done"] as const
 export type Response = (typeof RESPONSES)[number]
-
-const STATUS: Record<Response, Exclude<MessageStatus, "open" | "withdrawn">> = {
-  approve: "approved",
-  reject: "rejected",
-  reply: "replied",
-  done: "done",
-}
 
 export async function respondToMessage(
   id: number,
@@ -25,31 +17,28 @@ export async function respondToMessage(
   opts: { reply?: string | null; actorId?: string; madeBy: "claude" | "you" }
 ) {
   const actor = opts.actorId ?? (await getUserId())
-  const m = await getMessage(id)
-  if (m.toMemberId !== actor) throw new Error(`This message is for ${m.to}: they answer it in their own session.`)
-  if (m.status !== "open") throw new Error(`This message is already ${m.status}`)
-  if (response === "reply" && !opts.reply?.trim()) throw new Error("Give the reply")
+  const q = await getQuestion(id)
+  const reply = opts.reply?.trim() || null
+  if (response === "reply" && !reply) throw new Error("Give the reply")
 
-  let outcome: unknown = null
-  if ((response === "approve" || response === "reject") && m.refType && m.refId) {
-    const refId = Number(m.refId)
-    if (m.refType === "pending_change") {
-      outcome =
-        response === "approve"
-          ? await approveChange(refId, actor, opts.madeBy)
-          : await rejectChange(refId, actor, opts.reply?.trim() || "Rejected from a partner message", opts.madeBy)
-    } else if (m.refType === "context") {
-      outcome = await confirmContextEntry(refId, response === "approve", actor, opts.reply)
-    }
-  }
-  const message = await closeMessage(id, STATUS[response], actor, opts.reply)
-  return { message, outcome }
+  let value: unknown
+  if (response === "approve" || response === "reject") {
+    if (q.kind !== "approval") throw new Error("There's nothing to approve or reject here: answer the question")
+    value = response
+  } else if (q.kind === "task") value = true
+  else if (q.kind === "text") value = reply ?? "Done"
+  else if (response === "done" && q.kind !== "approval") {
+    // ticked off without an answer: it's no longer needed
+    await withdrawQuestion(id, "Ticked off without an answer", actor)
+    return { message: await getMessage(id), outcome: null }
+  } else throw new Error(q.kind === "approval" ? "Approve or reject it" : "Answer the question itself")
+
+  const { outcome } = await answerQuestion(id, { value, note: reply }, { actorId: actor, madeBy: opts.madeBy })
+  return { message: await getMessage(id), outcome }
 }
 
 /** The sender takes back a message that's no longer needed. */
 export async function withdrawMessage(id: number, actorId?: string) {
-  const actor = actorId ?? (await getUserId())
-  const m = await getMessage(id)
-  if (m.fromMemberId !== actor) throw new Error("Only the sender can withdraw a message")
-  return closeMessage(id, "withdrawn", actor)
+  await withdrawQuestion(id, "Withdrawn by the sender", actorId)
+  return getMessage(id)
 }

@@ -5,12 +5,17 @@ import { z } from "zod"
 
 import type { ActionResult } from "@/app/actions"
 import { getDb, must } from "@/lib/db"
-import { respondToMessage } from "@/lib/household/respond"
+import { answerQuestion, withdrawQuestion } from "@/lib/questions"
 
-// Ticking off an item in the Home inbox (lib/inbox.ts), by its key, and answering a message
-// from your partner.
+// The Home inbox (lib/inbox.ts): answering a question, and ticking off anything else, by key.
 
-const key = z.string().regex(/^(action|note|nudge|message):\d+$|^review$/, "Unknown inbox item")
+const key = z.string().regex(/^(nudge|question):\d+$|^review$/, "Unknown inbox item")
+
+function failed(err: unknown): ActionResult<object> {
+  if (err instanceof z.ZodError) return { ok: false, error: err.issues.map((i) => i.message).join(", ") }
+  console.error(err)
+  return { ok: false, error: err instanceof Error ? err.message : "Something went wrong" }
+}
 
 export async function completeInboxItem(itemKey: string): Promise<ActionResult<object>> {
   try {
@@ -20,54 +25,34 @@ export async function completeInboxItem(itemKey: string): Promise<ActionResult<o
     }
     const [kind, raw] = parsed.split(":")
     const id = Number(raw)
-    if (kind === "message") {
-      await respondToMessage(id, "done", { madeBy: "you" })
-      revalidatePath("/", "layout")
-      return { ok: true }
-    }
-    const db = await getDb()
-    const now = new Date().toISOString()
-    if (kind === "action") {
-      await must(db.from("plan_items").update({ done_at: now }).eq("id", id).eq("kind", "action"))
-    } else if (kind === "note") {
-      await must(
-        db
-          .from("notes")
-          .update({ resolved_at: now, resolution: "Done: ticked off on Home" })
-          .eq("id", id)
-          .is("resolved_at", null)
-      )
+    if (kind === "question") {
+      // dismissed without an answer
+      await withdrawQuestion(id, "Dismissed on Home")
     } else {
-      await must(db.from("nudges").update({ done_at: now }).eq("id", id))
+      await must((await getDb()).from("nudges").update({ done_at: new Date().toISOString() }).eq("id", id))
     }
     revalidatePath("/", "layout")
     return { ok: true }
   } catch (err) {
-    if (err instanceof z.ZodError) return { ok: false, error: err.issues.map((i) => i.message).join(", ") }
-    console.error(err)
-    return { ok: false, error: err instanceof Error ? err.message : "Something went wrong" }
+    return failed(err)
   }
 }
 
 const answer = z.object({
   id: z.number().int().positive(),
-  response: z.enum(["approve", "reject", "reply"]),
-  reply: z.string().trim().max(500).optional(),
+  value: z.union([z.boolean(), z.number(), z.string().trim().min(1).max(1000)]),
+  note: z.string().trim().max(500).optional(),
+  forBoth: z.boolean().optional(),
 })
 
-/**
- * Answer a message from your partner: approving or rejecting what it's about (a pending plan
- * change, something saved about you) does that too; a reply goes back to them.
- */
-export async function answerMessage(input: z.input<typeof answer>): Promise<ActionResult<object>> {
+/** Answer a question on Home: an approval approves or rejects what it points at too. */
+export async function answerInboxQuestion(input: z.input<typeof answer>): Promise<ActionResult<object>> {
   try {
-    const { id, response, reply } = answer.parse(input)
-    await respondToMessage(id, response, { reply: reply || null, madeBy: "you" })
+    const { id, value, note, forBoth } = answer.parse(input)
+    await answerQuestion(id, { value, note: note || null, forBoth }, { madeBy: "you" })
     revalidatePath("/", "layout")
     return { ok: true }
   } catch (err) {
-    if (err instanceof z.ZodError) return { ok: false, error: err.issues.map((i) => i.message).join(", ") }
-    console.error(err)
-    return { ok: false, error: err instanceof Error ? err.message : "Something went wrong" }
+    return failed(err)
   }
 }

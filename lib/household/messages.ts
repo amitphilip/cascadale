@@ -1,12 +1,22 @@
 import "server-only"
 
-import { getDb, getUserId, must } from "@/lib/db"
+import { getUserId } from "@/lib/db"
 import { getMembers } from "@/lib/planning/data"
+import {
+  answerQuestion,
+  askQuestion,
+  closeQuestionsAbout,
+  getQuestion,
+  listQuestions,
+  withdrawQuestion,
+  type NamedQuestion,
+  type QuestionKind,
+} from "@/lib/questions"
 
-// Messages for the partner (partner_messages): anything only the other member can decide is
-// passed to them through Cascadale rather than left in one person's conversation. They see it
-// in Home's inbox and their next check-in (and as a push, from the hourly sync), and it stays
-// open until they act on it. Acting on one is in lib/household/respond.ts.
+// Partner messages, as the check-in, the household context and the MCP tools still speak of
+// them, now kept as questions (lib/questions.ts). A message to the other member is a
+// question for them; its answer is the message's outcome. This adapter goes once its
+// callers ask questions directly.
 
 export const MESSAGE_KINDS = ["approval", "confirmation", "allocation", "note"] as const
 export type MessageKind = (typeof MESSAGE_KINDS)[number]
@@ -34,23 +44,60 @@ export type PartnerMessage = {
   createdAt: string
 }
 
-const COLUMNS =
-  "id, fromMemberId:from_member_id, toMemberId:to_member_id, kind, title, body, refType:ref_type, refId:ref_id, dueDate:due_date, status, reply, pushedAt:pushed_at, seenAt:seen_at, actionedBy:actioned_by, actionedAt:actioned_at, createdAt:created_at"
-
 /** A message with the members' names on it. */
 export type NamedMessage = PartnerMessage & { from: string; to: string }
 
-async function named(rows: PartnerMessage[]): Promise<NamedMessage[]> {
-  const { members } = await getMembers()
-  const name = new Map(members.map((m) => [m.id, m.name]))
-  return rows.map((r) => ({ ...r, from: name.get(r.fromMemberId) ?? "Someone", to: name.get(r.toMemberId) ?? "Someone" }))
+const isRef = (r: string | null): r is RefType => (REF_TYPES as readonly string[]).includes(r ?? "")
+
+function kindOf(q: NamedQuestion): MessageKind {
+  if (q.kind === "approval") return "approval"
+  if (q.kind === "task") return q.refType === "allocation" ? "allocation" : "note"
+  return "confirmation"
+}
+
+function statusOf(q: NamedQuestion): MessageStatus {
+  if (q.status !== "answered") return q.status
+  const last = Object.values(q.answers).sort((a, b) => b.at.localeCompare(a.at))[0]
+  if (q.kind === "approval") return last?.value === "reject" ? "rejected" : "approved"
+  return q.kind === "task" ? "done" : "replied"
+}
+
+/** A question as a message, seen by `me`: one to both counts as to them. */
+function asMessage(q: NamedQuestion, me: string, myName: string): NamedMessage {
+  const answered = Object.entries(q.answers).sort(([, a], [, b]) => b.at.localeCompare(a.at))[0]
+  const reply = answered ? (answered[1].note ?? (q.kind === "text" ? String(answered[1].value) : null)) : null
+  return {
+    id: q.id,
+    fromMemberId: q.askedBy ?? "",
+    toMemberId: q.toMemberId ?? me,
+    kind: kindOf(q),
+    title: q.question,
+    body: q.detail,
+    refType: isRef(q.refType) ? q.refType : null,
+    refId: isRef(q.refType) ? q.refId : null,
+    dueDate: q.dueDate,
+    status: statusOf(q),
+    reply,
+    pushedAt: q.pushedAt,
+    seenAt: null,
+    actionedBy: answered?.[0] ?? null,
+    actionedAt: q.answeredAt,
+    createdAt: q.createdAt,
+    from: q.from,
+    to: q.toMemberId ? q.to : myName,
+  }
+}
+
+async function me() {
+  const [{ members }, you] = await Promise.all([getMembers(), getUserId()])
+  return { id: you, name: members.find((m) => m.id === you)?.name ?? "You", members }
 }
 
 /** The other member of the household, for the actor. */
 export async function partnerOf(actorId?: string) {
   const { members, you } = await getMembers()
-  const me = actorId ?? you
-  const other = members.filter((m) => m.id !== me)
+  const self = actorId ?? you
+  const other = members.filter((m) => m.id !== self)
   if (other.length === 0) throw new Error("There's no other member in the household to send this to.")
   return other[0]
 }
@@ -65,49 +112,35 @@ export type NewMessage = {
   dueDate?: string | null
 }
 
+function questionKind(m: NewMessage): QuestionKind {
+  if (m.kind === "approval") return "approval"
+  if (m.kind === "confirmation") return m.refType === "pending_change" || m.refType === "context" ? "approval" : "text"
+  return "task"
+}
+
 /**
- * Send a message to the other member, from the signed-in person. A message about the same
- * thing (refType and refId) that's still open is updated rather than sent twice.
+ * Send a message to the other member, from the signed-in person: a question for them. One
+ * about the same thing (refType and refId) that's still open is updated rather than sent twice.
  */
 export async function sendMessage(m: NewMessage, fromMemberId?: string): Promise<NamedMessage & { updated: boolean }> {
   const from = fromMemberId ?? (await getUserId())
   if (m.toMemberId === from) throw new Error("A partner message goes to the other member, not yourself")
-  const { members } = await getMembers()
-  if (!members.some((x) => x.id === m.toMemberId)) throw new Error("No such household member")
   const title = m.title.replace(/\s+/g, " ").trim()
   if (!title || title.length > 120) throw new Error("Give the message a title of 120 characters or fewer")
-  const refId = m.refId == null ? null : String(m.refId)
-  const refType = refId === null ? null : (m.refType ?? null)
-  if ((refType === null) !== (refId === null)) throw new Error("Give refType and refId together")
-  const db = await getDb()
-  const row = { kind: m.kind, title, body: m.body?.trim() || null, due_date: m.dueDate ?? null }
-
-  if (refType) {
-    const [open] = await must<PartnerMessage[]>(
-      db
-        .from("partner_messages")
-        .select(COLUMNS)
-        .eq("to_member_id", m.toMemberId)
-        .eq("ref_type", refType)
-        .eq("ref_id", refId)
-        .eq("status", "open")
-        .limit(1)
-    )
-    if (open) {
-      const [saved] = await must<PartnerMessage[]>(
-        db.from("partner_messages").update(row).eq("id", open.id).select(COLUMNS)
-      )
-      return { ...(await named([saved]))[0], updated: true }
-    }
-  }
-  const saved = await must<PartnerMessage>(
-    db
-      .from("partner_messages")
-      .insert({ ...row, from_member_id: from, to_member_id: m.toMemberId, ref_type: refType, ref_id: refId })
-      .select(COLUMNS)
-      .single()
+  const q = await askQuestion(
+    {
+      toMemberId: m.toMemberId,
+      kind: questionKind(m),
+      question: title,
+      detail: m.body,
+      refType: m.refType ?? null,
+      refId: m.refId ?? null,
+      dueDate: m.dueDate,
+    },
+    { askedVia: "member", askedBy: from }
   )
-  return { ...(await named([saved]))[0], updated: false }
+  const self = await me()
+  return { ...asMessage(q, from, self.members.find((x) => x.id === from)?.name ?? "You"), updated: q.updated }
 }
 
 /**
@@ -115,56 +148,48 @@ export async function sendMessage(m: NewMessage, fromMemberId?: string): Promise
  * `from` what they sent and where each stands. Open ones only unless `all`.
  */
 export async function listMessages(opts: { memberId?: string; all?: boolean; limit?: number } = {}) {
-  const me = opts.memberId ?? (await getUserId())
-  let q = (await getDb())
-    .from("partner_messages")
-    .select(COLUMNS)
-    .or(`to_member_id.eq.${me},from_member_id.eq.${me}`)
-    .order("id", { ascending: false })
-    .limit(opts.limit ?? 50)
-  if (!opts.all) q = q.eq("status", "open")
-  const rows = await named(await must<PartnerMessage[]>(q))
+  const self = await me()
+  const id = opts.memberId ?? self.id
+  const name = self.members.find((m) => m.id === id)?.name ?? "You"
+  const { forYou, waitingOnOthers, answered } = await listQuestions({ memberId: id, all: opts.all, limit: opts.limit })
+  const rows = [...forYou, ...waitingOnOthers, ...answered]
   return {
-    toYou: rows.filter((r) => r.toMemberId === me),
-    fromYou: rows.filter((r) => r.fromMemberId === me),
+    toYou: rows
+      .filter((q) => q.toMemberId === id || (q.toMemberId === null && q.askedBy !== id))
+      .map((q) => asMessage(q, id, name)),
+    fromYou: rows
+      .filter((q) => q.askedBy === id && q.toMemberId !== id)
+      .map((q) => asMessage(q, id, name)),
   }
 }
 
 export async function getMessage(id: number) {
-  const [row] = await must<PartnerMessage[]>((await getDb()).from("partner_messages").select(COLUMNS).eq("id", id))
-  if (!row) throw new Error("Message not found")
-  return (await named([row]))[0]
+  const self = await me()
+  return asMessage(await getQuestion(id), self.id, self.name)
 }
 
-/** Record that the recipient has seen these messages. */
+/** Seeing a question isn't recorded: kept for callers until they move to questions. */
 export async function markSeen(ids: number[], memberId?: string) {
-  if (ids.length === 0) return
-  const me = memberId ?? (await getUserId())
-  await must(
-    (await getDb())
-      .from("partner_messages")
-      .update({ seen_at: new Date().toISOString() })
-      .in("id", ids)
-      .eq("to_member_id", me)
-      .is("seen_at", null)
-  )
+  void ids
+  void memberId
 }
 
-/**
- * Close a message, as `status`, with who did it and any reply. One already closed the same
- * way (settling what it's about closes it: closeByRef) takes the reply too.
- */
+/** Close a message as `status`, with who did it and any reply: answer or withdraw its question. */
 export async function closeMessage(id: number, status: Exclude<MessageStatus, "open">, by: string, reply?: string | null) {
-  const [row] = await must<PartnerMessage[]>(
-    (await getDb())
-      .from("partner_messages")
-      .update({ status, reply: reply?.trim() || null, actioned_by: by, actioned_at: new Date().toISOString() })
-      .eq("id", id)
-      .in("status", ["open", status])
-      .select(COLUMNS)
-  )
-  if (!row) throw new Error("That message isn't open any more")
-  return (await named([row]))[0]
+  if (status === "withdrawn") await withdrawQuestion(id, reply?.trim() || "No longer needed", by)
+  else {
+    const q = await getQuestion(id)
+    const value =
+      status === "approved"
+        ? "approve"
+        : status === "rejected"
+          ? "reject"
+          : q.kind === "text"
+            ? reply?.trim() || "Done"
+            : true
+    await answerQuestion(id, { value, note: reply }, { actorId: by, madeBy: "you" })
+  }
+  return getMessage(id)
 }
 
 /**
@@ -172,12 +197,6 @@ export async function closeMessage(id: number, status: Exclude<MessageStatus, "o
  * change approved in the app, an allocation set): they've done what they were for.
  */
 export async function closeByRef(refType: RefType, refId: string | number, status: "approved" | "rejected" | "done", by: string) {
-  await must(
-    (await getDb())
-      .from("partner_messages")
-      .update({ status, actioned_by: by, actioned_at: new Date().toISOString() })
-      .eq("ref_type", refType)
-      .eq("ref_id", String(refId))
-      .eq("status", "open")
-  )
+  void by
+  await closeQuestionsAbout(refType, refId, `Settled elsewhere: ${status}`)
 }
