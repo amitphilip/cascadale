@@ -99,7 +99,7 @@ export default async function RootLayout({
                       <AccountMenu name={name} email={user.email ?? null} />
                     </span>
                   </header>
-                  <div className="mx-auto flex w-full max-w-6xl min-w-0 flex-1 flex-col gap-6 px-3 py-4 pb-[calc(5rem+env(safe-area-inset-bottom))] sm:p-4 sm:pb-[calc(5rem+env(safe-area-inset-bottom))] md:px-10 md:py-9">
+                  <div className="mx-auto flex w-full max-w-6xl min-w-0 flex-1 flex-col gap-6 px-3 py-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:p-4 sm:pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-10 md:py-9">
                     {children}
                   </div>
                 </SidebarInset>
@@ -108,7 +108,7 @@ export default async function RootLayout({
             ) : (
               children
             )}
-            <Toaster richColors={false} mobileOffset={{ bottom: "5rem" }} />
+            <Toaster richColors={false} mobileOffset={{ bottom: "calc(5.25rem + env(safe-area-inset-bottom))" }} />
             <ServiceWorker />
           </TooltipProvider>
         </ThemeProvider>
