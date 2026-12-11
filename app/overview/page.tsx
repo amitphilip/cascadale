@@ -4,7 +4,6 @@ import Link from "next/link"
 import { addDays, format, parseISO } from "date-fns"
 import { CheckCircleIcon, UploadSimpleIcon, UserIcon } from "@phosphor-icons/react/ssr"
 
-import { AskClaude } from "./ask-claude"
 import { DataHealthBanner } from "./data-health-banner"
 import { InboxList } from "./inbox-list"
 import { MonthGlance } from "./month-glance"
@@ -144,7 +143,6 @@ export default async function HomePage() {
 
         <div className="grid min-w-0 gap-6">
           <WatchCard dueSoon={dueSoon} today={today} fmt={fmt} />
-          <AskClaude />
         </div>
       </div>
     </>
