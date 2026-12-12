@@ -97,7 +97,7 @@ export function AppSidebar({
         </SidebarGroup>
         <SidebarGroup className="pt-0">
           <SidebarGroupContent>
-            <OpenClaudeButton variant="full" />
+            <OpenClaudeButton />
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>

@@ -5,7 +5,6 @@ import "./globals.css"
 import { AccountMenu } from "@/components/account-menu"
 import { AppSidebar } from "@/components/app-sidebar"
 import { LogoMark } from "@/components/logo"
-import { OpenClaudeButton } from "@/components/open-claude"
 import { MobileTabBar } from "@/components/mobile-tab-bar"
 import { ServiceWorker } from "@/components/service-worker"
 import { ThemeProvider } from "@/components/theme-provider"
@@ -96,8 +95,7 @@ export default async function RootLayout({
                       <LogoMark className="size-4" />
                     </span>
                     <span className="font-heading text-base font-semibold">Cascadale</span>
-                    <span className="ml-auto flex items-center gap-1">
-                      <OpenClaudeButton />
+                    <span className="ml-auto flex items-center">
                       <AccountMenu name={name} email={user.email ?? null} />
                     </span>
                   </header>

@@ -1,6 +1,5 @@
 import { SparkleIcon } from "@phosphor-icons/react/dist/ssr"
 
-import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 /**
@@ -9,21 +8,8 @@ import { cn } from "@/lib/utils"
  */
 const CLAUDE_URL = "https://claude.ai/new"
 
-/** Opens Claude: an icon in the phone header, a full button in the sidebar. */
-export function OpenClaudeButton({ variant = "icon", className }: { variant?: "icon" | "full"; className?: string }) {
-  if (variant === "icon") {
-    return (
-      <a
-        href={CLAUDE_URL}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label="Open Claude"
-        className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "size-10 rounded-full text-primary", className)}
-      >
-        <SparkleIcon weight="fill" className="size-5" />
-      </a>
-    )
-  }
+/** Opens Claude from the sidebar. */
+export function OpenClaudeButton({ className }: { className?: string }) {
   return (
     <a
       href={CLAUDE_URL}

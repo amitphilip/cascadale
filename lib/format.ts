@@ -6,14 +6,14 @@ export const DEFAULT_MONEY: MoneyFormat = { currency: "NZD", locale: "en-NZ" }
 export function formatMoney(
   amount: number,
   { currency, locale }: MoneyFormat,
-  opts: { signed?: boolean; compact?: boolean } = {}
+  opts: { signed?: boolean; compact?: boolean; /** whole dollars, no cents */ whole?: boolean } = {}
 ) {
   return new Intl.NumberFormat(locale, {
     style: "currency",
     currency,
     signDisplay: opts.signed ? "exceptZero" : "auto",
     notation: opts.compact ? "compact" : "standard",
-    maximumFractionDigits: opts.compact ? 1 : 2,
+    maximumFractionDigits: opts.whole ? 0 : opts.compact ? 1 : 2,
   }).format(amount)
 }
 

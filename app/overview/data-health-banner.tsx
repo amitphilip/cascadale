@@ -1,8 +1,6 @@
-import Link from "next/link"
 import { WarningIcon } from "@phosphor-icons/react/ssr"
 
-import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Button } from "@/components/ui/button"
+import { Notice } from "./notice"
 import { loadDataHealth } from "@/lib/data-health"
 import { formatMoney, type MoneyFormat } from "@/lib/format"
 
@@ -40,28 +38,24 @@ export async function DataHealthBanner({ fmt }: { fmt: MoneyFormat }) {
       : "/spending/transactions"
 
   return (
-    <Alert variant="warning">
-      <WarningIcon weight="fill" />
-      <AlertTitle>
-        {stale.length > 0
+    <Notice
+      icon={<WarningIcon weight="fill" aria-hidden />}
+      title={
+        stale.length > 0
           ? "Some numbers may be out of date"
           : drifted.length === 1
             ? "A balance is off from the bank"
-            : "Some balances are off from the bank"}
-      </AlertTitle>
-      <AlertDescription>
-        <ul className="grid gap-0.5">
-          {lines.slice(0, 3).map((l) => (
-            <li key={l}>{l}</li>
-          ))}
-          {lines.length > 3 && <li>And {lines.length - 3} more.</li>}
-        </ul>
-      </AlertDescription>
-      <AlertAction>
-        <Button size="sm" variant="outline" nativeButton={false} render={<Link href={href} />}>
-          {stale.length ? "Check feeds" : "See transactions"}
-        </Button>
-      </AlertAction>
-    </Alert>
+            : "Some balances are off from the bank"
+      }
+      href={href}
+      action={stale.length ? "Check feeds" : "See transactions"}
+    >
+      <ul className="grid gap-0.5">
+        {lines.slice(0, 3).map((l) => (
+          <li key={l}>{l}</li>
+        ))}
+        {lines.length > 3 && <li>And {lines.length - 3} more.</li>}
+      </ul>
+    </Notice>
   )
 }

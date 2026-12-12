@@ -1,6 +1,6 @@
 import Link from "next/link"
 import { addDays, format, parseISO } from "date-fns"
-import { CaretRightIcon } from "@phosphor-icons/react/ssr"
+import { CaretDownIcon, CaretRightIcon } from "@phosphor-icons/react/ssr"
 
 import { LineAccountPicker } from "@/app/overview/line-account-picker"
 import { AgreeButton, AskToAgreeButton } from "@/app/pays/agree-buttons"
@@ -35,6 +35,16 @@ export const TALK_IT_THROUGH = `https://claude.ai/new?q=${encodeURIComponent(
   "Let's do my pay check-in and agree my allocation for this pay."
 )}`
 
+/**
+ * One of the card's three figures. From sm up they sit side by side, each a stack; on a phone
+ * each is a row, its label left and its number right, so all three fit the first screen.
+ */
+const FIGURE =
+  "grid content-start gap-2 max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-baseline max-sm:gap-x-3 max-sm:gap-y-1.5"
+const FIGURE_NUMBER =
+  "font-heading text-2xl leading-none font-semibold tracking-[-0.015em] tabular-nums sm:text-3xl"
+const FIGURE_NOTE = "text-sm text-muted-foreground tabular-nums max-sm:col-span-2"
+
 /** A small link beside the buttons. */
 const QUIET_LINK =
   "w-fit text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
@@ -51,6 +61,7 @@ export async function MyAllocationCard({
   today,
   fmt,
   footer = true,
+  folded = false,
 }: {
   allocation: MyAllocationView
   /** whose pay it is */
@@ -61,6 +72,8 @@ export async function MyAllocationCard({
   fmt: MoneyFormat
   /** the link through to Pays, on Home */
   footer?: boolean
+  /** the lines start folded away under their totals, on Home */
+  folded?: boolean
 }) {
   const { name } = member
   const money = (n: number) => formatMoney(Math.round(n), fmt)
@@ -114,10 +127,10 @@ export async function MyAllocationCard({
 
   return (
     <Card className={TIGHT}>
-      <CardContent className="grid gap-6">
+      <CardContent className="grid gap-6 max-sm:gap-5">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <div className="grid gap-0.5">
-            <h2 className="font-heading text-lg font-semibold">
+            <h2 className="font-heading text-lg leading-snug font-semibold text-balance">
               {name}&rsquo;s allocation{" "}
               {cycle.pay
                 ? `for the pay of ${day(cycle.start)}`
@@ -148,7 +161,7 @@ export async function MyAllocationCard({
 
         <div
           className={cn(
-            "grid gap-1 rounded-lg px-3 py-2.5 text-sm",
+            "grid gap-1 rounded-lg px-3 py-2.5 text-sm max-sm:order-1",
             a.shortTerm.agreedAt ? "bg-muted/60" : "bg-warning/10"
           )}
         >
@@ -185,24 +198,24 @@ export async function MyAllocationCard({
           </div>
         </div>
 
-        <div className="grid gap-6 sm:grid-cols-3 sm:gap-8">
-          <section className="grid content-start gap-2" aria-label="Pay">
+        <div className="grid gap-4 sm:grid-cols-3 sm:gap-8">
+          <section className={FIGURE} aria-label="Pay">
             <p className={EYEBROW}>Pay</p>
-            <p className="font-heading text-3xl leading-none font-semibold tracking-[-0.015em] tabular-nums">
+            <p className={FIGURE_NUMBER}>
               {money(a.pay.total)}
             </p>
-            <p className="text-sm text-muted-foreground tabular-nums">
+            <p className={FIGURE_NOTE}>
               {money(a.pay.soFar)} in
               {a.pay.stillDue > 0 && `, ${money(a.pay.stillDue)} still due`}
             </p>
           </section>
 
-          <section className="grid content-start gap-2" aria-label="Allocated">
+          <section className={FIGURE} aria-label="Allocated">
             <p className={EYEBROW}>Allocated</p>
-            <p className="font-heading text-3xl leading-none font-semibold tracking-[-0.015em] tabular-nums">
+            <p className={FIGURE_NUMBER}>
               {money(a.planned)}
             </p>
-            <p className="text-sm text-muted-foreground tabular-nums">
+            <p className={FIGURE_NOTE}>
               <span className="font-medium text-foreground">
                 {money(a.done)}
               </span>{" "}
@@ -214,11 +227,11 @@ export async function MyAllocationCard({
               mark={a.planned > 0 ? a.byNow / a.planned : undefined}
               tone={onPace ? "positive" : "warning"}
               label={`${money(a.done)} gone of ${money(a.planned)} allocated, ${money(a.byNow)} due by now`}
-              className="mt-1 h-2"
+              className="h-2 max-sm:col-span-2 sm:mt-1"
             />
             <p
               className={cn(
-                "text-xs font-semibold",
+                "text-xs font-semibold max-sm:col-span-2",
                 onPace ? "text-positive" : "text-warning"
               )}
             >
@@ -226,20 +239,14 @@ export async function MyAllocationCard({
             </p>
           </section>
 
-          <section
-            className="grid content-start gap-2"
-            aria-label="Left for spending"
-          >
+          <section className={FIGURE} aria-label="Left for spending">
             <p className={EYEBROW}>Spending</p>
             <p
-              className={cn(
-                "font-heading text-3xl leading-none font-semibold tracking-[-0.015em] tabular-nums",
-                over && "text-destructive"
-              )}
+              className={cn(FIGURE_NUMBER, over && "text-destructive")}
             >
               {over ? `−${money(-spending.left)}` : money(spending.left)}
             </p>
-            <p className="text-sm text-muted-foreground tabular-nums">
+            <p className={FIGURE_NOTE}>
               {over ? "over" : "left"} · {money(spending.spent)} spent of{" "}
               {money(spending.allowance)}
             </p>
@@ -259,18 +266,24 @@ export async function MyAllocationCard({
                     : "primary"
               }
               label={`${money(spending.spent)} spent of ${money(spending.allowance)} left for spending`}
-              className="mt-1 h-2"
+              className="h-2 max-sm:col-span-2 sm:mt-1"
             />
           </section>
         </div>
 
-        <div className="grid gap-5 border-t pt-5 lg:grid-cols-2 lg:gap-8">
+        <div
+          className={cn(
+            "grid items-start border-t max-sm:order-1",
+            folded ? "pt-3" : "gap-5 pt-5 lg:grid-cols-2 lg:gap-8"
+          )}
+        >
           {(a.moves.length > 0 || a.otherMoves.parts.length > 0) && (
             <Group
               title="From the pay"
               items={a.moves}
               extras={a.otherMoves.parts}
               paced
+              folded={folded}
               period={period}
               types={types}
               choices={choices}
@@ -281,13 +294,14 @@ export async function MyAllocationCard({
             <Group
               title="Bills from these accounts"
               items={a.bills}
+              folded={folded}
               period={period}
               money={money}
             />
           )}
         </div>
 
-        {footer && <div className="border-t pt-4 text-sm">
+        {footer && <div className="border-t pt-4 text-sm max-sm:order-1">
           <Link
             href="/pays"
             className="inline-flex min-h-10 w-fit items-center gap-1 font-medium underline-offset-4 hover:underline"
@@ -305,6 +319,7 @@ function Group({
   items,
   extras = [],
   paced = false,
+  folded = false,
   period,
   types,
   choices = [],
@@ -316,6 +331,8 @@ function Group({
   extras?: { name: string; amount: number }[]
   /** tick where each should be by now; bills go when they're due, so they don't */
   paced?: boolean
+  /** starts closed, its total showing: native, so it opens before any script loads */
+  folded?: boolean
   /** "this pay" or "the month" */
   period: string
   /** each account's type and logo, for its icon */
@@ -324,23 +341,11 @@ function Group({
   choices?: { id: number; name: string }[]
   money: (n: number) => string
 }) {
-  return (
-    <section className="grid content-start gap-2">
-      <h3
-        className={cn(
-          EYEBROW,
-          "flex items-baseline justify-between border-b pb-2"
-        )}
-      >
-        {title}
-        <span className="tabular-nums">
-          {money(
-            items.reduce((s, i) => s + i.planned, 0) +
-              extras.reduce((s, e) => s + e.amount, 0)
-          )}
-        </span>
-      </h3>
-      <ul className="grid divide-y divide-border/70">
+  const total = money(
+    items.reduce((s, i) => s + i.planned, 0) + extras.reduce((s, e) => s + e.amount, 0)
+  )
+  const lines = (
+    <ul className="grid divide-y divide-border/70">
         {items.map((i) => (
           <li key={i.id} className="grid gap-1.5 py-2.5 first:pt-1">
             <div className="flex items-baseline justify-between gap-3">
@@ -406,7 +411,47 @@ function Group({
             </p>
           </li>
         ))}
-      </ul>
+    </ul>
+  )
+
+  if (folded) {
+    return (
+      <details className="group/fold">
+        <summary
+          className={cn(
+            EYEBROW,
+            "-mx-2 flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-2 transition-colors hover:bg-muted/60 [&::-webkit-details-marker]:hidden"
+          )}
+        >
+          <span className="flex items-center gap-1.5">
+            {title}
+            <span className="font-medium tracking-normal normal-case">
+              · {items.length + extras.length} {items.length + extras.length === 1 ? "line" : "lines"}
+            </span>
+            <CaretDownIcon
+              aria-hidden
+              className="size-3 -rotate-90 transition-transform group-open/fold:rotate-0"
+            />
+          </span>
+          <span className="tabular-nums">{total}</span>
+        </summary>
+        <div className="border-t pt-2 pb-3">{lines}</div>
+      </details>
+    )
+  }
+
+  return (
+    <section className="grid content-start gap-2">
+      <h3
+        className={cn(
+          EYEBROW,
+          "flex items-baseline justify-between border-b pb-2"
+        )}
+      >
+        {title}
+        <span className="tabular-nums">{total}</span>
+      </h3>
+      {lines}
     </section>
   )
 }
