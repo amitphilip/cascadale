@@ -1,49 +1,16 @@
 "use client"
 
-import { useOptimistic, useTransition } from "react"
 import { BroomIcon, CheckIcon, ShoppingCartIcon, TagIcon, XIcon } from "@phosphor-icons/react"
-import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import type { ShoppingItem } from "@/lib/db/schema"
-import { type AddPrompt, bySection, type CatalogueEntry, guessSection, nameKey, type Section } from "@/lib/groceries"
+import { type AddPrompt, bySection, type CatalogueEntry, type Section } from "@/lib/groceries"
 import { cn } from "@/lib/utils"
 
-import { addToList, clearTickedItems, moveToSection, removeFromList, setTicked } from "./actions"
-import { AddItems, type NewThing } from "./add-items"
+import { AddItems } from "./add-items"
 import { type PickedSection, SectionPicker } from "./section-picker"
-
-type Change =
-  | { type: "add"; items: ShoppingItem[] }
-  | { type: "tick"; id: number; checked: boolean }
-  | { type: "remove"; id: number }
-  | { type: "move"; id: number; section: string }
-  | { type: "clear" }
-
-function apply(items: ShoppingItem[], c: Change): ShoppingItem[] {
-  switch (c.type) {
-    case "add":
-      return [...items, ...c.items]
-    case "tick":
-      return items.map((i) => (i.id === c.id ? { ...i, checkedAt: c.checked ? new Date().toISOString() : null } : i))
-    case "remove":
-      return items.filter((i) => i.id !== c.id)
-    case "move":
-      return items.map((i) => (i.id === c.id ? { ...i, section: c.section } : i))
-    case "clear":
-      return items.filter((i) => i.checkedAt === null)
-  }
-}
-
-/** A new aisle shows at once, after the built-in ones and before Other. */
-function withAisle(sections: Section[], s: Section) {
-  if (sections.some((x) => x.key === s.key)) return sections
-  return [...sections.slice(0, -1), s, ...sections.slice(-1)]
-}
-
-/** Items added here wait under negative ids until the server has them. */
-let draftId = -1
+import { useList } from "./use-list"
 
 /**
  * The shared list as a checklist: add one or several things at once (as tags, from a list
@@ -62,76 +29,8 @@ export function Checklist({
   catalogue: CatalogueEntry[]
   prompts: AddPrompt[]
 }) {
-  const [shown, change] = useOptimistic(items, apply)
-  const [aisles, addAisle] = useOptimistic(sections, withAisle)
-  const [, startTransition] = useTransition()
+  const { shown, toGet, ticked, aisles, add, tick, remove, move, clear } = useList(items, sections)
 
-  function save(c: Change, act: () => Promise<{ ok: boolean; error?: string }>, success?: string) {
-    startTransition(async () => {
-      change(c)
-      try {
-        const res = await act()
-        if (!res.ok) toast.error(res.error)
-        else if (success) toast.success(success)
-      } catch {
-        toast.error("Couldn't reach the server. Try again.")
-      }
-    })
-  }
-
-  const toGet = shown.filter((i) => i.checkedAt === null)
-  const ticked = shown.filter((i) => i.checkedAt !== null)
-
-  function add(things: NewThing[]) {
-    const onList = new Set(toGet.map((i) => nameKey(i.name)))
-    const fresh = things.filter((t) => !onList.has(nameKey(t.name)))
-    const already = things.filter((t) => onList.has(nameKey(t.name)))
-    if (already.length > 0) toast.message(`Already on the list: ${already.map((t) => t.name).join(", ")}`)
-    if (fresh.length === 0) return
-    const drafts = fresh.map(
-      (t): ShoppingItem => ({
-        id: draftId--,
-        name: t.name,
-        quantity: null,
-        section: t.section ?? guessSection(t.name),
-        note: null,
-        addedBy: null,
-        addedVia: "app",
-        checkedAt: null,
-        checkedBy: null,
-        receiptId: null,
-        clearedAt: null,
-        createdAt: new Date().toISOString(),
-      })
-    )
-    startTransition(async () => {
-      change({ type: "add", items: drafts })
-      try {
-        const res = await addToList(fresh.map((t) => ({ name: t.name, section: t.section ?? null })))
-        if (!res.ok) toast.error(res.error)
-      } catch {
-        toast.error("Couldn't reach the server. Try again.")
-      }
-    })
-  }
-
-  const tick = (i: ShoppingItem, checked: boolean) =>
-    i.id > 0 && save({ type: "tick", id: i.id, checked }, () => setTicked(i.id, checked))
-  const remove = (i: ShoppingItem) => i.id > 0 && save({ type: "remove", id: i.id }, () => removeFromList(i.id))
-  const move = (i: ShoppingItem, to: PickedSection) => {
-    if (i.id <= 0) return
-    startTransition(async () => {
-      if (to.isNew) addAisle(to)
-      change({ type: "move", id: i.id, section: to.key })
-      try {
-        const res = await moveToSection(i.id, to.isNew ? { newLabel: to.label } : { key: to.key })
-        if (!res.ok) toast.error(res.error)
-        else toast.success(to.isNew ? `Added the ${to.label} aisle and moved ${i.name} there` : `Moved ${i.name} to ${to.label}`)
-      } catch {
-        toast.error("Couldn't reach the server. Try again.")
-      }
-    })
-  }
   const row = (i: ShoppingItem) => (
     <Row
       key={i.id}
@@ -187,7 +86,7 @@ export function Checklist({
                 variant="ghost"
                 size="sm"
                 className="-mr-2 text-muted-foreground"
-                onClick={() => save({ type: "clear" }, clearTickedItems, "Cleared")}
+                onClick={() => clear()}
               >
                 <BroomIcon aria-hidden />
                 Clear

@@ -1,9 +1,10 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { CaretRightIcon } from "@phosphor-icons/react/ssr"
+import { CaretRightIcon, ShoppingCartIcon } from "@phosphor-icons/react/ssr"
 
 import { Meter, type MeterTone } from "@/components/meter"
 import { PageHeader } from "@/components/page-header"
+import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { formatMoney } from "@/lib/format"
 import { loadShoppingPage } from "@/lib/groceries-data"
@@ -22,7 +23,8 @@ const TIGHT = "max-sm:[--card-spacing:--spacing(5)]"
 const TONE: Record<string, MeterTone> = { over: "destructive", ahead: "warning", on_pace: "positive" }
 
 /**
- * The household's shared shopping list as a checklist, by aisle, with what's left in the
+ * The household's shared shopping list as a checklist, by aisle, with a way into the shopping view
+ * for the shop itself (app/shopping/shop), what's left in the
  * groceries budget, and any receipt photos waiting for Claude. With receipts saved through Claude, also what's usually due again and the
  * perishables to use soon; without them, just the list.
  */
@@ -35,9 +37,17 @@ export default async function ShoppingPage() {
     <>
       <PageHeader
         title="Shopping list"
-        description="Shared between you both. Tick things off in the shop; ask Claude to add to it from anywhere."
+        description="Shared between you both. Start shopping when you're in the shop; ask Claude to add to it from anywhere."
       >
-        <SnapReceipt className="max-sm:w-full" />
+        <div className="flex gap-2 max-sm:w-full">
+          {view.count.toGet > 0 && (
+            <Button className="max-sm:flex-1" nativeButton={false} render={<Link href="/shopping/shop" />}>
+              <ShoppingCartIcon aria-hidden />
+              Start shopping
+            </Button>
+          )}
+          <SnapReceipt className="max-sm:flex-1" />
+        </div>
       </PageHeader>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">

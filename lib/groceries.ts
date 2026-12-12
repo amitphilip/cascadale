@@ -152,6 +152,20 @@ export function bySection<T extends { section: GrocerySection }>(items: T[], sec
     .filter((g) => g.items.length > 0)
 }
 
+/**
+ * What on the list matches what's typed in the shop: every typed word is somewhere in the
+ * thing's name or note, plurals aside. "mil" finds Milk and Oat milk; "berr" Strawberries.
+ * Nothing typed is the whole list.
+ */
+export function searchList<T extends { name: string; note?: string | null }>(items: T[], typed: string): T[] {
+  const wanted = words(typed)
+  if (wanted.length === 0) return items
+  return items.filter((i) => {
+    const have = words(`${i.name} ${i.note ?? ""}`)
+    return wanted.every((w) => have.some((h) => h.includes(w)))
+  })
+}
+
 // ── What's usually rebought ──
 
 export type Purchase = { product: string; section: GrocerySection; date: string }

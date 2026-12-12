@@ -13,6 +13,7 @@ import {
   priceChanges,
   receiptsByMonth,
   resolveSection,
+  searchList,
   sameThing,
   sectionKey,
   sectionSpend,
@@ -350,5 +351,35 @@ describe("addPrompts", () => {
       { name: "milk", section: "dairy", kind: "due", reason: "Usually every 7 days · last 9 days ago" },
       finished[1],
     ])
+  })
+})
+
+describe("searchList", () => {
+  const list = [
+    { name: "Milk", note: null },
+    { name: "Oat milk", note: "the barista one" },
+    { name: "Strawberries" },
+    { name: "Eggs", note: "free range" },
+  ]
+  const names = (typed: string) => searchList(list, typed).map((i) => i.name)
+
+  test("finds things by part of a word, whatever the case or plural", () => {
+    expect(names("mil")).toEqual(["Milk", "Oat milk"])
+    expect(names("BERR")).toEqual(["Strawberries"])
+    expect(names("egg")).toEqual(["Eggs"])
+    expect(names("eggs")).toEqual(["Eggs"])
+  })
+
+  test("every typed word has to be there, in the name or the note", () => {
+    expect(names("oat milk")).toEqual(["Oat milk"])
+    expect(names("milk oat")).toEqual(["Oat milk"])
+    expect(names("barista")).toEqual(["Oat milk"])
+    expect(names("free eggs")).toEqual(["Eggs"])
+    expect(names("soy milk")).toEqual([])
+  })
+
+  test("nothing typed is the whole list", () => {
+    expect(names("")).toHaveLength(4)
+    expect(names("  ,  ")).toHaveLength(4)
   })
 })
