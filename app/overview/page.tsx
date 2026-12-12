@@ -35,7 +35,7 @@ import {
   getMyPrefs,
   getOneOffs,
   getPeople,
-  getSettings,
+  getMoneyFormat,
   getTransactionMonths,
 } from "@/lib/queries"
 import { cn } from "@/lib/utils"
@@ -53,7 +53,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const userId = await getUserId()
   const [{ view: viewParam }, fmt, prefs, people, holders, accounts, months] = await Promise.all([
     searchParams,
-    getSettings(),
+    getMoneyFormat(),
     getMyPrefs(userId),
     getPeople(),
     getAccountHolders(),

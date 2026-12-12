@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/table"
 import { getAkahuOverview } from "@/lib/akahu"
 import { formatDate } from "@/lib/format"
-import { getAccountsWithBalances, getSettings, getStatements } from "@/lib/queries"
+import { getAccountsWithBalances, getMoneyFormat, getStatements } from "@/lib/queries"
 
 export const metadata: Metadata = { title: "Import & sync" }
 
@@ -28,7 +28,7 @@ export default async function ImportPage({
   const [accounts, statements, fmt, akahu] = await Promise.all([
     getAccountsWithBalances(),
     getStatements(),
-    getSettings(),
+    getMoneyFormat(),
     getAkahuOverview(),
   ])
   const active = accounts.filter((a) => !a.archived).map((a) => ({ id: a.id, name: a.name }))

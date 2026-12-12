@@ -27,11 +27,11 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { formatDate, formatMoney, formatMonth } from "@/lib/format"
+import { formatDate, formatMoney, formatMonth, noteText } from "@/lib/format"
 import {
   getAccountsWithBalances,
   getCategories,
-  getSettings,
+  getMoneyFormat,
   getTransactionMonths,
   getTransactions,
 } from "@/lib/queries"
@@ -62,7 +62,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
     getAccountsWithBalances(),
     getCategories(),
     getTransactionMonths(),
-    getSettings(),
+    getMoneyFormat(),
   ])
   const accountOptions = accounts
     .filter((a) => !a.archived)
@@ -179,7 +179,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
                         {t.source === "manual" ? " · Manual" : ""}
                       </div>
                       {t.notes && (
-                        <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{t.notes}</p>
+                        <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{noteText(t.notes, fmt)}</p>
                       )}
                     </div>
                     <div className="flex shrink-0 items-center gap-0.5">
@@ -252,7 +252,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
                                   <NoteIcon aria-label="Has a note" className="size-4 shrink-0 text-muted-foreground" />
                                 }
                               />
-                              <TooltipContent className="max-w-xs">{t.notes}</TooltipContent>
+                              <TooltipContent className="max-w-xs">{noteText(t.notes, fmt)}</TooltipContent>
                             </Tooltip>
                           )}
                           {t.source === "manual" && (

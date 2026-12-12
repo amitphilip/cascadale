@@ -2,6 +2,7 @@ import "server-only"
 
 import type { PostgrestError } from "@supabase/supabase-js"
 import { cache } from "react"
+import { cookies } from "next/headers"
 import { connection } from "next/server"
 
 import { COLUMNS, DbError, getDb, must, selectAll, selectAllAtOnce } from "@/lib/db"
@@ -17,7 +18,7 @@ import type {
   RuleKind,
   RuleSource,
 } from "@/lib/db/schema"
-import { DEFAULT_MONEY, type MoneyFormat } from "@/lib/format"
+import { DEFAULT_MONEY, HIDE_VALUES_COOKIE, type MoneyFormat } from "@/lib/format"
 import type {
   CategoryProjection,
   RecurringOverride,
@@ -42,6 +43,15 @@ export const getSettings = cache(async function getSettings(): Promise<MoneyForm
     currency: map.currency ?? DEFAULT_MONEY.currency,
     locale: map.locale ?? DEFAULT_MONEY.locale,
   }
+})
+
+/**
+ * The money format for pages: the household's settings, with amounts masked when this device has
+ * values hidden. Tools and stored text use getSettings, which never masks.
+ */
+export const getMoneyFormat = cache(async function getMoneyFormat(): Promise<MoneyFormat> {
+  const [settings, store] = await Promise.all([getSettings(), cookies()])
+  return { ...settings, hidden: store.get(HIDE_VALUES_COOKIE)?.value === "1" }
 })
 
 export const getAccountsWithBalances = cache(async function getAccountsWithBalances() {

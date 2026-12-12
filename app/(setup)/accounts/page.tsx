@@ -33,7 +33,7 @@ import {
   getAccountHolders,
   getAccountsWithBalances,
   getPeople,
-  getSettings,
+  getMoneyFormat,
 } from "@/lib/queries"
 
 export const metadata: Metadata = { title: "Accounts" }
@@ -41,7 +41,7 @@ export const metadata: Metadata = { title: "Accounts" }
 export default async function AccountsPage() {
   const [accounts, fmt, akahu, people, holders] = await Promise.all([
     getAccountsWithBalances(),
-    getSettings(),
+    getMoneyFormat(),
     getAkahuStatus(),
     getPeople(),
     getAccountHolders(),

@@ -31,6 +31,17 @@ export function tool<S extends z.ZodRawShape = Record<string, never>>(t: {
   return { ...t, input: t.input ?? {} }
 }
 
+/** One block of a tool's MCP result: text, or an image Claude can look at. */
+export type ContentBlock = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string }
+
+/**
+ * A tool's result as MCP content blocks, sent as they are instead of as JSON: for a tool
+ * that hands Claude images (a receipt photo to read).
+ */
+export class ToolContent {
+  constructor(readonly content: ContentBlock[]) {}
+}
+
 export const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use yyyy-MM-dd")
 
 /** Starts the description of every tool that changes real data. */

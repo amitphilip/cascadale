@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { formatMoney, type MoneyFormat } from "@/lib/format"
 import { getMembers } from "@/lib/planning/data"
 import { listPending } from "@/lib/planning/plan-edit"
-import { getAccountsWithBalances, getSettings } from "@/lib/queries"
+import { getAccountsWithBalances, getMoneyFormat } from "@/lib/queries"
 import type { AccountType } from "@/lib/db/schema"
 import { usualSplit, type UsualSplit } from "@/lib/usual-split"
 import { cn } from "@/lib/utils"
@@ -39,7 +39,7 @@ export default async function UsualSplitPage() {
     usualSplit(),
     listPending("pending"),
     getMembers(),
-    getSettings(),
+    getMoneyFormat(),
     getAccountsWithBalances(),
   ])
   const types = new Map(accounts.map((a) => [a.id, { type: a.type, logo: a.logoUrl }]))

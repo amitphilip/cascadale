@@ -4,9 +4,9 @@ import { PageHeader } from "@/components/page-header"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { formatDate, formatMoney, type MoneyFormat } from "@/lib/format"
+import { formatDate, formatMoney, noteText, type MoneyFormat } from "@/lib/format"
 import { getMembers, loadRecurringPayments } from "@/lib/planning/data"
-import { getAccountsWithBalances, getCategories, getSettings } from "@/lib/queries"
+import { getAccountsWithBalances, getCategories, getMoneyFormat } from "@/lib/queries"
 import { listRecurringPayments, type RecurringPaymentRow } from "@/lib/recurring-payments"
 
 export const metadata: Metadata = { title: "Bills" }
@@ -38,7 +38,7 @@ export default async function BillsPage() {
     getMembers(),
     getAccountsWithBalances(),
     getCategories(),
-    getSettings(),
+    getMoneyFormat(),
   ])
   const accountName = (id: number | null) => (id === null ? null : (accounts.find((a) => a.id === id)?.name ?? null))
   const categoryName = (id: number | null) => (id === null ? null : (categories.find((c) => c.id === id)?.name ?? null))
@@ -175,7 +175,7 @@ function BillRow({
           {r.every !== "month" && <span className="tabular-nums">{formatMoney(r.monthly, fmt)}/mo</span>}
         </span>
       </div>
-      {r.notes && <p className="text-xs text-pretty text-muted-foreground">{r.notes}</p>}
+      {r.notes && <p className="text-xs text-pretty text-muted-foreground">{noteText(r.notes, fmt)}</p>}
     </li>
   )
 }

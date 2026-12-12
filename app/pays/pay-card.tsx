@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import type { PayPoint } from "@/components/charts"
 import { payAmounts, payWeek, type HistoryPay, type PayStatus } from "@/lib/allocation-history"
-import { formatDate, formatMoney, type MoneyFormat } from "@/lib/format"
+import { formatDate, formatMoney, noteText, type MoneyFormat } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 // One pay's allocation as it was saved: on Pay by pay as a card, and under This pay as a row
@@ -111,7 +111,7 @@ export function PayBody({ pay, fmt }: { pay: HistoryPay; fmt: MoneyFormat }) {
                   )}
                 </span>
               </span>
-              {l.reason && <span className="text-pretty text-muted-foreground">Why: {l.reason}</span>}
+              {l.reason && <span className="text-pretty text-muted-foreground">Why: {noteText(l.reason, fmt)}</span>}
             </li>
           ))}
         </ul>

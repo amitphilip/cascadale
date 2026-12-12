@@ -10,7 +10,7 @@ import { chartLines, payLines } from "@/lib/allocation-history"
 import { formatMoney } from "@/lib/format"
 import { loadAllocationHistory } from "@/lib/planning/allocations"
 import { getMembers } from "@/lib/planning/data"
-import { getSettings } from "@/lib/queries"
+import { getMoneyFormat } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 
 export const metadata: Metadata = { title: "Pay after pay" }
@@ -25,7 +25,7 @@ const PAYS = 26
  */
 export default async function PayChartPage({ searchParams }: { searchParams: Promise<{ member?: string }> }) {
   const { member } = await searchParams
-  const [{ members, you }, fmt] = await Promise.all([getMembers(), getSettings()])
+  const [{ members, you }, fmt] = await Promise.all([getMembers(), getMoneyFormat()])
   const chosen = members.find((m) => m.id === member)?.id ?? you
   const history = await loadAllocationHistory(chosen, PAYS).catch(() => null)
   const mine = chosen === you

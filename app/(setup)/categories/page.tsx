@@ -22,7 +22,7 @@ import {
   getCategoriesWithUsage,
   getRules,
   getRuleTags,
-  getSettings,
+  getMoneyFormat,
   getUncategorizedCount,
 } from "@/lib/queries"
 
@@ -34,7 +34,7 @@ export default async function CategoriesPage() {
     getRules(),
     getRuleTags(),
     getUncategorizedCount(),
-    getSettings(),
+    getMoneyFormat(),
   ])
   const options = categories.map(({ id, name, kind }) => ({ id, name, kind }))
   const tagsByCategory = Map.groupBy(tags, (t) => t.categoryId)

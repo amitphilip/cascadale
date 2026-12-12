@@ -8,7 +8,7 @@ import { FlowPair } from "@/components/flow-pair"
 import { Meter, type MeterTone } from "@/components/meter"
 import { Card, CardContent } from "@/components/ui/card"
 import { payWeek } from "@/lib/allocation-history"
-import { formatMonth, formatMoney, type MoneyFormat } from "@/lib/format"
+import { formatMonth, formatMoney, noteText, type MoneyFormat } from "@/lib/format"
 import type { MyAllocationView } from "@/lib/month"
 import type { AllocationStatus, TrackedAllocation } from "@/lib/my-allocation"
 import type { AccountType } from "@/lib/db/schema"
@@ -77,6 +77,7 @@ export async function MyAllocationCard({
 }) {
   const { name } = member
   const money = (n: number) => formatMoney(Math.round(n), fmt)
+  const note = (text: string) => noteText(text, fmt)
   // cached for the request, so Home and Pays read the accounts once
   const accounts = await getAccountsWithBalances()
   const types = new Map(accounts.map((x) => [x.id, { type: x.type, logo: x.logoUrl }]))
@@ -168,7 +169,7 @@ export async function MyAllocationCard({
           {a.shortTerm.agreedAt ? (
             <p className="text-pretty">
               <span className="font-semibold">Agreed {short(a.shortTerm.agreedAt.slice(0, 10))}: </span>
-              {a.shortTerm.summary ?? "the usual split, with this pay's own lines below."}
+              {a.shortTerm.summary ? noteText(a.shortTerm.summary, fmt) : "the usual split, with this pay's own lines below."}
             </p>
           ) : (
             <p className="text-pretty">
@@ -288,6 +289,7 @@ export async function MyAllocationCard({
               types={types}
               choices={choices}
               money={money}
+              note={note}
             />
           )}
           {a.bills.length > 0 && (
@@ -297,6 +299,7 @@ export async function MyAllocationCard({
               folded={folded}
               period={period}
               money={money}
+              note={note}
             />
           )}
         </div>
@@ -324,6 +327,7 @@ function Group({
   types,
   choices = [],
   money,
+  note,
 }: {
   title: string
   items: TrackedAllocation[]
@@ -340,6 +344,8 @@ function Group({
   /** the accounts a line can be pointed at, when it has none or the wrong one */
   choices?: { id: number; name: string }[]
   money: (n: number) => string
+  /** a line's saved reason, as shown: its amounts masked while values are hidden */
+  note: (text: string) => string
 }) {
   const total = money(
     items.reduce((s, i) => s + i.planned, 0) + extras.reduce((s, e) => s + e.amount, 0)
@@ -408,7 +414,7 @@ function Group({
             {i.note && (
               <p className="text-xs text-pretty text-muted-foreground">
                 <span className="font-medium text-foreground/80">Why:</span>{" "}
-                {i.note}
+                {note(i.note)}
               </p>
             )}
           </li>

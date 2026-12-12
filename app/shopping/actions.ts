@@ -13,9 +13,10 @@ import {
   removeShoppingItems,
   tickShoppingItems,
 } from "@/lib/groceries-data"
+import { removeReceiptPhoto } from "@/lib/receipt-photos"
 
 // The shopping list and receipts in the app (lib/groceries-data.ts): adding, ticking off,
-// clearing, marking a perishable used, and deleting a receipt.
+// clearing, marking a perishable used, deleting a receipt, and discarding a waiting photo.
 
 const id = z.number().int().positive()
 
@@ -76,6 +77,14 @@ export async function removeReceipt(receiptId: number) {
   return run(async () => {
     const gone = await deleteReceipt(id.parse(receiptId))
     if (gone.length === 0) throw new Error("Receipt not found")
+    return {}
+  })
+}
+
+/** Take back a receipt photo that's waiting for Claude (the wrong one, or snapped twice). */
+export async function discardPhoto(photoId: number) {
+  return run(async () => {
+    if (!(await removeReceiptPhoto(id.parse(photoId)))) throw new Error("Photo not found")
     return {}
   })
 }

@@ -1,17 +1,18 @@
 import type { Metadata } from "next"
-import { CameraIcon, LeafIcon } from "@phosphor-icons/react/ssr"
+import { LeafIcon } from "@phosphor-icons/react/ssr"
 
 import { Meter } from "@/components/meter"
 import { PageHeader } from "@/components/page-header"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { formatDate, formatMoney, type MoneyFormat } from "@/lib/format"
 import { bySection, SECTION_LABELS } from "@/lib/groceries"
 import { loadGroceryReport, type GroceryReport } from "@/lib/groceries-data"
-import { getSettings } from "@/lib/queries"
+import { getMoneyFormat } from "@/lib/queries"
+import { waitingPhotosWithLinks } from "@/lib/receipt-photos"
 import { cn } from "@/lib/utils"
 
+import { SnapReceipt, WaitingPhotos } from "../receipt-photos"
 import { DeleteReceipt } from "./delete-receipt"
 
 export const metadata: Metadata = { title: "Receipts" }
@@ -20,16 +21,12 @@ const TIGHT = "max-sm:[--card-spacing:--spacing(5)]"
 
 const MONTHS = 3
 
-const RECEIPT_WITH_CLAUDE = `https://claude.ai/new?q=${encodeURIComponent(
-  "Here's a photo of our grocery receipt. Save it to Cascadale and tell me what it shows."
-)}`
-
 /**
  * What the grocery receipts saved through Claude show over the last three months: spend by
  * aisle, what costs the most, prices that have moved, and each receipt with its lines.
  */
 export default async function ReceiptsPage() {
-  const [report, fmt] = await Promise.all([loadGroceryReport(MONTHS), getSettings()])
+  const [report, fmt, photos] = await Promise.all([loadGroceryReport(MONTHS), getMoneyFormat(), waitingPhotosWithLinks()])
   const pct = new Intl.NumberFormat(fmt.locale, { style: "percent", maximumFractionDigits: 0, signDisplay: "always" })
 
   return (
@@ -38,26 +35,24 @@ export default async function ReceiptsPage() {
         title="Receipts"
         description={
           report.receiptCount === 0
-            ? "Share a photo of a grocery receipt with Claude and it's read and saved here."
+            ? "Snap a grocery receipt and Claude reads it and saves it here."
             : `${report.receiptCount} receipt${report.receiptCount === 1 ? "" : "s"} in the last ${MONTHS} months, ${formatMoney(report.spent, fmt)} in all. Only as complete as the receipts you share.`
         }
       >
-        <Button
-          variant="outline"
-          className="max-sm:w-full"
-          nativeButton={false}
-          render={<a href={RECEIPT_WITH_CLAUDE} target="_blank" rel="noopener noreferrer" />}
-        >
-          <CameraIcon aria-hidden />
-          Add a receipt with Claude
-        </Button>
+        <SnapReceipt className="max-sm:w-full" />
       </PageHeader>
+
+      {photos.length > 0 && (
+        <div className="max-w-md">
+          <WaitingPhotos photos={photos} />
+        </div>
+      )}
 
       {report.receiptCount === 0 ? (
         <Card className={TIGHT}>
           <CardContent className="grid gap-2 text-sm text-pretty text-muted-foreground">
             <p>
-              No receipts yet, and that&apos;s fine: the shopping list works without them. When you share one, Claude
+              No receipts yet, and that&apos;s fine: the shopping list works without them. When you snap one, Claude
               reads every line, works out the aisle and roughly how long fresh food keeps, matches it to the bank
               payment, and ticks off what you bought.
             </p>

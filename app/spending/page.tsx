@@ -60,7 +60,7 @@ import {
   getBudgetInputs,
   getCategories,
   getOneOffs,
-  getSettings,
+  getMoneyFormat,
 } from "@/lib/queries"
 import { loadIncomeModel } from "@/lib/income-sources-data"
 import {
@@ -88,7 +88,7 @@ export default async function BudgetPage({
   const [{ basis: basisParam, per }, fmt, window, categories, inputs, akahu, figures, { oneOffs }, accounts, waiting] =
     await Promise.all([
       searchParams,
-      getSettings(),
+      getMoneyFormat(),
       getAverageWindow(),
       getCategories(),
       getBudgetInputs(),
