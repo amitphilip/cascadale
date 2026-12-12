@@ -145,6 +145,17 @@
     --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* the logo as a progress sign: its dashes slide one stair up the path per loop (see LogoLoader) */
+@theme {
+    --animate-escalator: escalator 0.9s linear infinite;
+
+    @keyframes escalator {
+        to {
+            stroke-dashoffset: 10;
+        }
+    }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

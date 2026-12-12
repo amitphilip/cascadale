@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest"
 
 import {
   addPrompts,
+  allSections,
   catalogue,
   likelyFinished,
   matchCatalogue,
@@ -11,7 +12,9 @@ import {
   nameKey,
   priceChanges,
   receiptsByMonth,
+  resolveSection,
   sameThing,
+  sectionKey,
   sectionSpend,
   suggestions,
   toUseSoon,
@@ -63,6 +66,57 @@ describe("bySection", () => {
     expect(groups.map((g) => [g.section, g.items.map((i) => i.id)])).toEqual([
       ["produce", [2]],
       ["dairy", [1, 3]],
+    ])
+  })
+})
+
+describe("the household's own aisles", () => {
+  const kitchen = { key: "kitchen", label: "Kitchen" }
+  const sections = allSections([kitchen])
+
+  test("come after the built-in aisles and before Other", () => {
+    expect(sections.slice(-3).map((s) => s.key)).toEqual(["alcohol", "kitchen", "other"])
+  })
+
+  test("a name becomes a key", () => {
+    expect(sectionKey("Kitchen & garden")).toBe("kitchen-garden")
+    expect(sectionKey("  Crème brûlée! ")).toBe("creme-brulee")
+    expect(sectionKey("!!!")).toBe("")
+  })
+
+  test("a typed name finds the aisle it means, else is a new one", () => {
+    expect(resolveSection("dairy & eggs", sections)).toEqual({ key: "dairy", label: "Dairy & eggs", isNew: false })
+    expect(resolveSection("Dairy", sections)).toMatchObject({ key: "dairy", isNew: false })
+    expect(resolveSection("kitchen!", sections)).toMatchObject({ key: "kitchen", isNew: false })
+    expect(resolveSection("  garden  tools ", sections)).toEqual({ key: "garden-tools", label: "Garden tools", isNew: true })
+    expect(resolveSection("??", sections)).toBeNull()
+  })
+
+  test("the list groups by them, and a key with no aisle reads as Other", () => {
+    const groups = bySection(
+      [
+        { id: 1, section: "other" },
+        { id: 2, section: "kitchen" },
+        { id: 3, section: "gone" },
+        { id: 4, section: "dairy" },
+      ],
+      sections
+    )
+    expect(groups.map((g) => [g.label, g.items.map((i) => i.id)])).toEqual([
+      ["Dairy & eggs", [4]],
+      ["Kitchen", [2]],
+      ["Other", [1, 3]],
+    ])
+  })
+
+  test("spend by aisle uses their names", () => {
+    const lines: Line[] = [
+      { product: "bin", section: "kitchen", date: "2026-12-01", quantity: 1, price: 30 },
+      { product: "thing", section: "gone", date: "2026-12-01", quantity: 1, price: 5 },
+    ]
+    expect(sectionSpend(lines, sections)).toEqual([
+      { section: "kitchen", label: "Kitchen", spent: 30 },
+      { section: "other", label: "Other", spent: 5 },
     ])
   })
 })

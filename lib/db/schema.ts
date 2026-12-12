@@ -394,7 +394,9 @@ export const GROCERY_SECTIONS = [
   "alcohol",
   "other",
 ] as const
-export type GrocerySection = (typeof GROCERY_SECTIONS)[number]
+export type BuiltInSection = (typeof GROCERY_SECTIONS)[number]
+/** An aisle: one of GROCERY_SECTIONS, or the key of one the household added (grocery_sections). */
+export type GrocerySection = string
 
 /** A line on the shared shopping list. */
 export type ShoppingItem = {

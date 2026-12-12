@@ -1,4 +1,6 @@
 import type { Metadata } from "next"
+import Link from "next/link"
+import { CaretRightIcon } from "@phosphor-icons/react/ssr"
 
 import { Meter, type MeterTone } from "@/components/meter"
 import { PageHeader } from "@/components/page-header"
@@ -39,31 +41,40 @@ export default async function ShoppingPage() {
       </PageHeader>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <Checklist items={items} catalogue={view.add.catalogue} prompts={view.add.prompts} />
+        <Checklist items={items} sections={view.sections} catalogue={view.add.catalogue} prompts={view.add.prompts} />
 
         <div className="grid gap-6">
           <WaitingPhotos photos={photos} />
 
           {budget && (
-            <Card className={TIGHT} size="sm">
-              <CardHeader>
-                <CardDescription>
-                  Left in {budget.name} this {budget.period}
-                </CardDescription>
-                <CardTitle className="text-2xl tabular-nums">{formatMoney(budget.left, fmt)}</CardTitle>
-              </CardHeader>
-              <CardContent className="grid gap-2">
-                <Meter
-                  value={budget.spent}
-                  max={budget.budget}
-                  tone={TONE[budget.pace]}
-                  label={`${formatMoney(budget.spent, fmt)} spent of ${formatMoney(budget.budget, fmt)}`}
-                />
-                <p className="text-xs text-muted-foreground tabular-nums">
-                  {formatMoney(budget.spent, fmt)} spent of {formatMoney(budget.budget, fmt)}
-                </p>
-              </CardContent>
-            </Card>
+            <Link
+              href={`/spending/transactions?${new URLSearchParams({ category: String(budget.id), month: view.today.slice(0, 7) })}`}
+              className="group rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              <Card className={`${TIGHT} transition-colors group-hover:bg-muted/40`} size="sm">
+                <CardHeader>
+                  <CardDescription className="flex items-center justify-between gap-2">
+                    Left in {budget.name} this {budget.period}
+                    <CaretRightIcon
+                      aria-label="See the spending behind it"
+                      className="size-4 shrink-0 transition-transform group-hover:translate-x-0.5"
+                    />
+                  </CardDescription>
+                  <CardTitle className="text-2xl tabular-nums">{formatMoney(budget.left, fmt)}</CardTitle>
+                </CardHeader>
+                <CardContent className="grid gap-2">
+                  <Meter
+                    value={budget.spent}
+                    max={budget.budget}
+                    tone={TONE[budget.pace]}
+                    label={`${formatMoney(budget.spent, fmt)} spent of ${formatMoney(budget.budget, fmt)}`}
+                  />
+                  <p className="text-xs text-muted-foreground tabular-nums">
+                    {formatMoney(budget.spent, fmt)} spent of {formatMoney(budget.budget, fmt)}
+                  </p>
+                </CardContent>
+              </Card>
+            </Link>
           )}
 
           {view.suggestions.length > 0 && <Suggestions suggestions={view.suggestions} />}

@@ -4,7 +4,7 @@ import { LeafIcon } from "@phosphor-icons/react/ssr"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { formatDate, formatMoney, type MoneyFormat } from "@/lib/format"
-import { bySection, SECTION_LABELS } from "@/lib/groceries"
+import { bySection, type Section } from "@/lib/groceries"
 import type { ArchivedReceipt } from "@/lib/groceries-data"
 
 import { DeleteReceipt } from "./delete-receipt"
@@ -20,8 +20,16 @@ function paymentHref(t: NonNullable<ArchivedReceipt["transaction"]>) {
  * One receipt: store, day, total and the bank payment that paid for it, with its lines by aisle
  * behind "Show the lines" (open when a search found one of them).
  */
-export function ReceiptCard({ receipt: r, fmt }: { receipt: ArchivedReceipt; fmt: MoneyFormat }) {
-  const groups = bySection(r.items)
+export function ReceiptCard({
+  receipt: r,
+  sections,
+  fmt,
+}: {
+  receipt: ArchivedReceipt
+  sections: Section[]
+  fmt: MoneyFormat
+}) {
+  const groups = bySection(r.items, sections)
   return (
     <Card className={TIGHT} size="sm">
       <CardHeader>
@@ -62,7 +70,7 @@ export function ReceiptCard({ receipt: r, fmt }: { receipt: ArchivedReceipt; fmt
             {groups.map((g) => (
               <div key={g.section} className="grid gap-1">
                 <p className="text-[0.6875rem] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
-                  {SECTION_LABELS[g.section]}
+                  {g.label}
                 </p>
                 <ul className="grid gap-0.5">
                   {g.items.map((l) => (

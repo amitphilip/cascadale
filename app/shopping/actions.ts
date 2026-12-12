@@ -4,21 +4,24 @@ import { revalidatePath } from "next/cache"
 import { z } from "zod"
 
 import type { ActionResult } from "@/app/actions"
-import { GROCERY_SECTIONS } from "@/lib/db/schema"
 import {
+  addSection,
   addShoppingItems,
   clearTicked,
   deleteReceipt,
   markUsed,
+  moveShoppingItems,
   removeShoppingItems,
   tickShoppingItems,
 } from "@/lib/groceries-data"
 import { removeReceiptPhoto } from "@/lib/receipt-photos"
 
 // The shopping list and receipts in the app (lib/groceries-data.ts): adding, ticking off,
-// clearing, marking a perishable used, deleting a receipt, and discarding a waiting photo.
+// moving to another aisle (or a new one), clearing, marking a perishable used, deleting a
+// receipt, and discarding a waiting photo.
 
 const id = z.number().int().positive()
+const sectionKey = z.string().trim().min(1).max(40)
 
 async function run<T extends object>(fn: () => Promise<T>): Promise<ActionResult<T>> {
   try {
@@ -35,7 +38,7 @@ async function run<T extends object>(fn: () => Promise<T>): Promise<ActionResult
 const newItem = z.object({
   name: z.string().trim().min(1, "Name what to get").max(80),
   quantity: z.string().trim().max(30).nullable().optional(),
-  section: z.enum(GROCERY_SECTIONS).nullable().optional(),
+  section: sectionKey.nullable().optional(),
 })
 
 /** Put things on the list: "milk, eggs, bread" adds three. */
@@ -51,6 +54,19 @@ export async function setTicked(itemId: number, checked: boolean) {
   return run(async () => {
     await tickShoppingItems([id.parse(itemId)], checked)
     return {}
+  })
+}
+
+/** Move a thing to another aisle: one there already by its key, or a new one by its name. */
+export async function moveToSection(itemId: number, to: { key: string } | { newLabel: string }) {
+  return run(async () => {
+    const section =
+      "newLabel" in to
+        ? await addSection(z.string().trim().min(1, "Name the aisle").max(40).parse(to.newLabel))
+        : { key: sectionKey.parse(to.key) }
+    const moved = await moveShoppingItems([id.parse(itemId)], section.key)
+    if (moved.length === 0) throw new Error("That's no longer on the list")
+    return { section: section.key }
   })
 }
 

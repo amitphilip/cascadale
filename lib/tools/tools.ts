@@ -42,12 +42,14 @@ import {
 import { closeGoal, listGoals, saveGoal } from "@/lib/goals"
 import { photoData, PHOTOS_PER_READ, removeReceiptPhoto, waitingPhotos } from "@/lib/receipt-photos"
 import {
+  addSection,
   addShoppingItems,
   clearTicked,
   deleteReceipt,
   loadGroceryReport,
   loadShopping,
   markUsed,
+  moveShoppingItems,
   removeShoppingItems,
   saveReceipt,
   tickShoppingItems,
@@ -1270,7 +1272,7 @@ export const TOOLS: Tool[] = [
     title: "Shopping list",
     access: "read",
     description:
-      "The household's shared shopping list: toGet by aisle section (each item's id, name, quantity, note), ticked (bought, not yet cleared), suggestions (products the receipts show they rebuy, due again by their usual gap: offer to add them), useSoon (perishables within Claude's estimated shelf life, soonest first, each with an approximate useBy: always say it's approximate, per useByNote), and groceriesBudget (what's left in the groceries budget this week or month, when there is one). Receipts are optional: with none, suggestions and useSoon are empty.",
+      "The household's shared shopping list: sections (every aisle's key and name, in the order of a shop: the built-in ones, then any the household added), toGet by aisle section (each item's id, name, quantity, note), ticked (bought, not yet cleared), suggestions (products the receipts show they rebuy, due again by their usual gap: offer to add them), useSoon (perishables within Claude's estimated shelf life, soonest first, each with an approximate useBy: always say it's approximate, per useByNote), and groceriesBudget (what's left in the groceries budget this week or month, when there is one). Receipts are optional: with none, suggestions and useSoon are empty.",
     run: () => loadShopping(),
   }),
 
@@ -1279,14 +1281,14 @@ export const TOOLS: Tool[] = [
     title: "Change the shopping list",
     access: "list",
     description:
-      "Change the shared shopping list, as a member asks: add things (one item per thing, quantity like \"2\" or \"1kg\"; give the aisle section, or leave it and it's placed from past receipts or the name; something already on the list isn't added twice), tick or untick by id, remove by id, clearTicked to clear everything ticked, and usedUp (useSoon ids from get_shopping_list) when they've used or thrown out a perishable. No confirmation needed: it's an everyday list.",
+      "Change the shared shopping list, as a member asks: add things (one item per thing, quantity like \"2\" or \"1kg\"; give the aisle section's key from get_shopping_list's sections, or leave it and it's placed from where it went before or the name; something already on the list isn't added twice), tick or untick by id, remove by id, move items to another aisle by id, newSections to add aisles the household asks for (by name; they come after the built-in ones, before Other; added before add and move run, so those can use them), clearTicked to clear everything ticked, and usedUp (useSoon ids from get_shopping_list) when they've used or thrown out a perishable. No confirmation needed: it's an everyday list.",
     input: {
       add: z
         .array(
           z.object({
             name: z.string().trim().min(1).max(80),
             quantity: z.string().trim().max(30).nullable().optional(),
-            section: z.enum(GROCERY_SECTIONS).nullable().optional(),
+            section: z.string().trim().min(1).max(40).nullable().optional().describe(`An aisle key: ${GROCERY_SECTIONS.join(", ")}, or one the household added (sections)`),
             note: z.string().trim().max(200).nullable().optional(),
           })
         )
@@ -1295,19 +1297,32 @@ export const TOOLS: Tool[] = [
       tick: z.array(z.number().int().positive()).max(100).optional(),
       untick: z.array(z.number().int().positive()).max(100).optional(),
       remove: z.array(z.number().int().positive()).max(100).optional(),
+      move: z
+        .array(z.object({ id: z.number().int().positive(), section: z.string().trim().min(1).max(40).describe("An aisle key") }))
+        .max(100)
+        .optional(),
+      newSections: z.array(z.string().trim().min(1).max(40)).max(10).optional().describe("Names of aisles to add: \"Kitchen\""),
       clearTicked: z.boolean().optional(),
       usedUp: z.array(z.number().int().positive()).max(100).optional().describe("useSoon ids: used or thrown out"),
     },
-    run: async ({ add, tick, untick, remove, clearTicked: clear, usedUp }) => {
+    run: async ({ add, tick, untick, remove, move, newSections, clearTicked: clear, usedUp }) => {
       const out: Record<string, unknown> = {}
+      if (newSections?.length) {
+        out.sectionsAdded = []
+        for (const label of newSections) (out.sectionsAdded as unknown[]).push(await addSection(label))
+      }
       if (add?.length) out.added = await addShoppingItems(add, "claude")
       if (tick?.length) out.ticked = (await tickShoppingItems(tick, true)).map((i) => i.id)
       if (untick?.length) out.unticked = (await tickShoppingItems(untick, false)).map((i) => i.id)
       if (remove?.length) out.removed = (await removeShoppingItems(remove)).map((i) => i.id)
+      if (move?.length) {
+        out.moved = []
+        for (const m of move) (out.moved as unknown[]).push(...(await moveShoppingItems([m.id], m.section)).map((i) => ({ id: i.id, section: i.section })))
+      }
       if (clear) out.cleared = (await clearTicked()).length
       if (usedUp?.length) out.usedUp = (await Promise.all(usedUp.map((id) => markUsed(id, true)))).flat().map((i) => i.id)
-      const { toGet, count } = await loadShopping()
-      return { ...out, list: { toGet, count } }
+      const { toGet, count, sections } = await loadShopping()
+      return { ...out, list: { toGet, count }, sections }
     },
   }),
 
@@ -1332,7 +1347,7 @@ export const TOOLS: Tool[] = [
             product: z.string().trim().min(1).max(60),
             quantity: z.number().positive().optional(),
             price: z.number(),
-            section: z.enum(GROCERY_SECTIONS),
+            section: z.string().trim().min(1).max(40).describe(`An aisle key: ${GROCERY_SECTIONS.join(", ")}, or one the household added (get_shopping_list's sections)`),
             perishable: z.boolean().optional(),
             shelfLifeDays: z.number().int().min(1).max(60).nullable().optional(),
           })

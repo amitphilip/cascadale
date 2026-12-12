@@ -1,6 +1,6 @@
 import { addDays, differenceInCalendarDays, format, parseISO } from "date-fns"
 
-import { GROCERY_SECTIONS, type GrocerySection } from "@/lib/db/schema"
+import { type BuiltInSection, GROCERY_SECTIONS, type GrocerySection } from "@/lib/db/schema"
 
 // Groceries and shopping, the figures: matching what's on the list to what a receipt
 // bought, what the household usually rebuys and is due for, the perishables to use soon
@@ -8,7 +8,7 @@ import { GROCERY_SECTIONS, type GrocerySection } from "@/lib/db/schema"
 // and spend by aisle section. Pure, so it's tested without a database; lib/groceries-data.ts
 // loads and saves.
 
-export const SECTION_LABELS: Record<GrocerySection, string> = {
+export const SECTION_LABELS: Record<BuiltInSection, string> = {
   produce: "Fruit & veg",
   bakery: "Bakery",
   dairy: "Dairy & eggs",
@@ -61,7 +61,7 @@ export function sameThing(a: string, b: string) {
 // ── Sections ──
 
 /** Words that place a thing in a section, for items added in the app without one. */
-const SECTION_WORDS: Partial<Record<GrocerySection, string[]>> = {
+const SECTION_WORDS: Partial<Record<BuiltInSection, string[]>> = {
   produce: ["apple", "banana", "orange", "mandarin", "lemon", "lime", "kiwifruit", "grape", "berry", "strawberry", "blueberry", "avocado", "tomato", "potato", "kumara", "onion", "garlic", "carrot", "broccoli", "cauliflower", "lettuce", "spinach", "cucumber", "capsicum", "courgette", "mushroom", "pumpkin", "cabbage", "celery", "ginger", "herb", "fruit", "veg", "salad"],
   bakery: ["bread", "loaf", "bun", "roll", "wrap", "bagel", "croissant", "muffin", "pita", "naan"],
   dairy: ["milk", "cheese", "yoghurt", "yogurt", "butter", "cream", "egg", "custard"],
@@ -96,13 +96,60 @@ export function guessSection(name: string, known: { product: string; section: Gr
   return best.section
 }
 
-/** Things grouped by section, in the order of a shop, sections without any left out. */
-export function bySection<T extends { section: GrocerySection }>(items: T[]) {
-  return GROCERY_SECTIONS.map((section) => ({
-    section,
-    label: SECTION_LABELS[section],
-    items: items.filter((i) => i.section === section),
-  })).filter((g) => g.items.length > 0)
+/** An aisle on the list: a built-in one, or one the household added. */
+export type Section = { key: GrocerySection; label: string }
+
+const BUILT_IN: Section[] = GROCERY_SECTIONS.map((key) => ({ key, label: SECTION_LABELS[key] }))
+const OTHER = BUILT_IN[BUILT_IN.length - 1]
+
+/** Every aisle in the order of a shop: the built-in ones, then the household's own, then Other. */
+export function allSections(custom: Section[] = []): Section[] {
+  const builtIn = new Set<string>(GROCERY_SECTIONS)
+  return [...BUILT_IN.slice(0, -1), ...custom.filter((c) => !builtIn.has(c.key)), OTHER]
+}
+
+/** An aisle's name; a key with no aisle (one since removed) reads as Other. */
+export function sectionLabel(key: GrocerySection, sections: Section[] = BUILT_IN) {
+  return sections.find((s) => s.key === key)?.label ?? OTHER.label
+}
+
+/** An aisle's name as a key: "Kitchen & garden" → "kitchen-garden". */
+export function sectionKey(label: string) {
+  return label
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40)
+    .replace(/-+$/, "")
+}
+
+/** The longest name an aisle can have. */
+export const SECTION_LABEL_MAX = 40
+
+/**
+ * The aisle a typed name means: one there already, by its name or key ("dairy" is Dairy &
+ * eggs), else a new one to add. Null for a name that makes no key.
+ */
+export function resolveSection(typed: string, sections: Section[]): (Section & { isNew: boolean }) | null {
+  const label = typed.replace(/\s+/g, " ").trim().slice(0, SECTION_LABEL_MAX)
+  const key = sectionKey(label)
+  if (!key) return null
+  const lower = label.toLowerCase()
+  const existing = sections.find((s) => s.label.toLowerCase() === lower || s.key === key)
+  if (existing) return { ...existing, isNew: false }
+  return { key, label: label[0].toUpperCase() + label.slice(1), isNew: true }
+}
+
+/** Things grouped by aisle, in the order of a shop, aisles without any left out. */
+export function bySection<T extends { section: GrocerySection }>(items: T[], sections: Section[] = BUILT_IN) {
+  const known = new Set(sections.map((s) => s.key))
+  const order = known.has(OTHER.key) ? sections : [...sections, OTHER]
+  const of = (i: T) => (known.has(i.section) ? i.section : OTHER.key)
+  return order
+    .map((s) => ({ section: s.key, label: s.label, items: items.filter((i) => of(i) === s.key) }))
+    .filter((g) => g.items.length > 0)
 }
 
 // ── What's usually rebought ──
@@ -248,11 +295,15 @@ export function priceChanges(lines: Line[], limit = 10): PriceChange[] {
 }
 
 /** What went on each section, most first. */
-export function sectionSpend(lines: Line[]) {
+export function sectionSpend(lines: Line[], sections: Section[] = BUILT_IN) {
+  const known = new Set(sections.map((s) => s.key))
   const totals = new Map<GrocerySection, number>()
-  for (const l of lines) totals.set(l.section, (totals.get(l.section) ?? 0) + l.price)
+  for (const l of lines) {
+    const key = known.has(l.section) ? l.section : OTHER.key
+    totals.set(key, (totals.get(key) ?? 0) + l.price)
+  }
   return [...totals]
-    .map(([section, spent]) => ({ section, label: SECTION_LABELS[section], spent: round2(spent) }))
+    .map(([section, spent]) => ({ section, label: sectionLabel(section, sections), spent: round2(spent) }))
     .sort((a, b) => b.spent - a.spent)
 }
 
@@ -318,7 +369,7 @@ export function matchTransaction(receipt: { total: number; purchasedOn: string }
  * Everyday things, so the add box has something to offer before the household has any
  * history. Their own names take over as they add things and share receipts.
  */
-export const COMMON_ITEMS: Partial<Record<GrocerySection, string[]>> = {
+export const COMMON_ITEMS: Partial<Record<BuiltInSection, string[]>> = {
   produce: ["Bananas", "Apples", "Avocados", "Tomatoes", "Potatoes", "Kumara", "Onions", "Garlic", "Carrots", "Broccoli", "Lettuce", "Spinach", "Cucumber", "Capsicum", "Mushrooms", "Lemons", "Kiwifruit", "Mandarins", "Berries", "Grapes", "Courgettes", "Ginger", "Coriander"],
   bakery: ["Bread", "Wraps", "Bagels", "Burger buns", "Croissants", "Pita bread"],
   dairy: ["Milk", "Eggs", "Butter", "Cheese", "Yoghurt", "Cream", "Sour cream", "Oat milk"],

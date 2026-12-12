@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/page-header"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { formatMoney, formatMonth } from "@/lib/format"
-import { loadReceipts } from "@/lib/groceries-data"
+import { getSections, loadReceipts } from "@/lib/groceries-data"
 import { getMoneyFormat } from "@/lib/queries"
 import { waitingPhotosWithLinks } from "@/lib/receipt-photos"
 
@@ -29,7 +29,12 @@ const receipts = (n: number) => `${n} receipt${n === 1 ? "" : "s"}`
 export default async function ReceiptsPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams
   const filters = { month: one(sp.month), q: one(sp.q)?.trim() || undefined, page: Number(one(sp.page)) || 1 }
-  const [archive, fmt, photos] = await Promise.all([loadReceipts(filters), getMoneyFormat(), waitingPhotosWithLinks()])
+  const [archive, fmt, photos, sections] = await Promise.all([
+    loadReceipts(filters),
+    getMoneyFormat(),
+    waitingPhotosWithLinks(),
+    getSections(),
+  ])
   const filtered = Boolean(filters.q || (filters.month && archive.months.includes(filters.month)))
 
   const pageHref = (page: number) => {
@@ -100,7 +105,7 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Sea
                 </div>
                 <div className="grid items-start gap-4 md:grid-cols-2">
                   {g.receipts.map((r) => (
-                    <ReceiptCard key={r.id} receipt={r} fmt={fmt} />
+                    <ReceiptCard key={r.id} receipt={r} sections={sections} fmt={fmt} />
                   ))}
                 </div>
               </section>

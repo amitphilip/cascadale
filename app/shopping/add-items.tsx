@@ -9,7 +9,8 @@ import {
   type CatalogueEntry,
   matchCatalogue,
   nameKey,
-  SECTION_LABELS,
+  type Section,
+  sectionLabel,
 } from "@/lib/groceries"
 import { cn } from "@/lib/utils"
 
@@ -41,11 +42,13 @@ const capitalise = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s)
 export function AddItems({
   catalogue,
   prompts,
+  sections,
   onList,
   onAdd,
 }: {
   catalogue: CatalogueEntry[]
   prompts: AddPrompt[]
+  sections: Section[]
   onList: string[]
   onAdd: (things: NewThing[]) => void
 }) {
@@ -329,6 +332,7 @@ export function AddItems({
               id={`${id}-o${i}`}
               index={i}
               option={o}
+              aisle={sectionLabel(o.section, sections)}
               heading={o.group && o.group !== options[i - 1]?.group ? o.group : null}
               active={i === active}
               typed={tidy(text)}
@@ -346,6 +350,7 @@ function OptionRow({
   id,
   index,
   option: o,
+  aisle,
   heading,
   active,
   typed,
@@ -355,6 +360,7 @@ function OptionRow({
   id: string
   index: number
   option: Option
+  aisle: string
   heading: string | null
   active: boolean
   typed: string
@@ -395,7 +401,7 @@ function OptionRow({
             </span>
           )}
         </span>
-        <span className="shrink-0 text-xs text-muted-foreground">{SECTION_LABELS[o.section]}</span>
+        <span className="shrink-0 text-xs text-muted-foreground">{aisle}</span>
         <PlusIcon aria-hidden className="size-4 shrink-0 text-primary" />
       </li>
     </>

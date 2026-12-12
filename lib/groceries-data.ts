@@ -4,10 +4,11 @@ import { addDays, format, parseISO, subMonths } from "date-fns"
 
 import { trackBudgets, weekOf, monthOf } from "@/lib/budget-tracking"
 import { freshCategories } from "@/lib/budget-percent"
-import { COLUMNS, getDb, getUserId, must, selectAll } from "@/lib/db"
-import { GROCERY_SECTIONS, type GrocerySection, type Receipt, type ReceiptItem, type ShoppingItem } from "@/lib/db/schema"
+import { COLUMNS, DbError, getDb, getUserId, must, selectAll } from "@/lib/db"
+import type { GrocerySection, Receipt, ReceiptItem, ShoppingItem } from "@/lib/db/schema"
 import {
   addPrompts,
+  allSections,
   bySection,
   catalogue,
   guessSection,
@@ -17,6 +18,7 @@ import {
   nameKey,
   priceChanges,
   receiptsByMonth,
+  resolveSection,
   sameThing,
   sectionSpend,
   suggestions,
@@ -25,6 +27,7 @@ import {
   USE_BY_DISCLAIMER,
   type Candidate,
   type Line,
+  type Section,
 } from "@/lib/groceries"
 import { getCategorySpendBetween } from "@/lib/queries"
 import { todayLocal } from "@/supabase/functions/_shared/akahu"
@@ -40,6 +43,56 @@ const iso = (d: Date) => format(d, "yyyy-MM-dd")
 const round2 = (n: number) => Math.round(n * 100) / 100
 
 const tidy = (s: string) => s.replace(/\s+/g, " ").trim()
+
+// ── Aisles ──
+
+/**
+ * Every aisle in the order of a shop: the built-in ones, the household's own, then Other.
+ * Before the grocery_sections migration has run, just the built-in ones.
+ */
+export async function getSections() {
+  const custom = await must<Section[]>(
+    (await getDb()).from("grocery_sections").select(COLUMNS.grocerySections).order("created_at").order("key")
+  ).catch((err) => {
+    if (err instanceof DbError && (err.code === "PGRST205" || err.code === "42P01")) return []
+    throw err
+  })
+  return allSections(custom)
+}
+
+/** An aisle's key must be one of the household's aisles. */
+function checkSection(key: GrocerySection, sections: Section[]) {
+  if (!sections.some((s) => s.key === key)) {
+    throw new Error(`section is one of ${sections.map((s) => s.key).join(", ")}`)
+  }
+}
+
+/**
+ * Add an aisle by name, or find the one it means: "Kitchen" adds Kitchen, "dairy" is Dairy &
+ * eggs already. It goes after the built-in aisles and before Other.
+ */
+export async function addSection(label: string) {
+  const found = resolveSection(label, await getSections())
+  if (!found) throw new Error("Name the aisle with a letter or number in it")
+  const section = { key: found.key, label: found.label }
+  if (found.isNew) {
+    await must(
+      (await getDb())
+        .from("grocery_sections")
+        .upsert(section, { onConflict: "user_id,key", ignoreDuplicates: true })
+    )
+  }
+  return section
+}
+
+/** Move things on the list to another aisle; the add box remembers it for next time. */
+export async function moveShoppingItems(ids: number[], section: GrocerySection) {
+  if (ids.length === 0) return []
+  checkSection(section, await getSections())
+  return must<ShoppingItem[]>(
+    (await getDb()).from("shopping_items").update({ section }).in("id", ids).select(COLUMNS.shoppingItems)
+  )
+}
 
 // ── The list ──
 
@@ -73,15 +126,13 @@ export type NewShoppingItem = {
  */
 export async function addShoppingItems(items: NewShoppingItem[], via: "app" | "claude") {
   const db = await getDb()
-  const [{ toGet }, known] = await Promise.all([getShoppingList(), knownSections()])
+  const [{ toGet }, known, sections] = await Promise.all([getShoppingList(), knownSections(), getSections()])
   const added: ShoppingItem[] = []
   const already: ShoppingItem[] = []
   for (const raw of items) {
     const name = tidy(raw.name)
     if (!name || name.length > 80) throw new Error("Give each item a name of 80 characters or fewer")
-    if (raw.section && !GROCERY_SECTIONS.includes(raw.section)) {
-      throw new Error(`section is one of ${GROCERY_SECTIONS.join(", ")}`)
-    }
+    if (raw.section) checkSection(raw.section, sections)
     const quantity = raw.quantity ? tidy(raw.quantity).slice(0, 30) || null : null
     const note = raw.note ? tidy(raw.note).slice(0, 200) || null : null
     const existing = [...toGet, ...added].find((i) => nameKey(i.name) === nameKey(name))
@@ -181,11 +232,12 @@ export async function saveReceipt(input: ReceiptInput) {
   if (!store || store.length > 80) throw new Error("Give the store's name, 80 characters or fewer")
   if (!(input.total >= 0)) throw new Error("The total is what was paid, zero or more")
   if (input.items.length === 0) throw new Error("A receipt needs at least one line")
+  const sections = await getSections()
   const lines = input.items.map((l) => {
     const name = tidy(l.name).slice(0, 120)
     const product = tidy(l.product || l.name).toLowerCase().slice(0, 60)
     if (!name || !product) throw new Error("Each line needs a name")
-    if (!GROCERY_SECTIONS.includes(l.section)) throw new Error(`section is one of ${GROCERY_SECTIONS.join(", ")}`)
+    checkSection(l.section, sections)
     const perishable = Boolean(l.perishable)
     const shelf = perishable && l.shelfLifeDays ? Math.min(60, Math.max(1, Math.round(l.shelfLifeDays))) : null
     return {
@@ -249,7 +301,7 @@ export async function saveReceipt(input: ReceiptInput) {
     paidBy: transactionId,
     boughtOffList: bought.map((i) => ({ id: i.id, name: i.name })),
     stillOnList: toGet.filter((i) => !bought.includes(i)).map((i) => ({ id: i.id, name: i.name })),
-    bySection: sectionSpend(items.map((l) => toLine(l, receipt.purchasedOn))),
+    bySection: sectionSpend(items.map((l) => toLine(l, receipt.purchasedOn)), sections),
     useSoon: toUseSoon(
       items.map((l) => ({ ...l, purchasedOn: receipt.purchasedOn })),
       todayLocal()
@@ -320,13 +372,21 @@ function toLine(l: { product: string; section: GrocerySection; quantity: number 
   return { product: l.product, section: l.section, date, quantity: Number(l.quantity), price: Number(l.price) }
 }
 
-/** Where the receipts put each product, latest first, to place what's added without a section. */
+/**
+ * Where each thing went last, to place what's added without a section: the aisle it had on
+ * the list (moved there by hand, or added with it), then where the receipts put it, latest first.
+ */
 async function knownSections() {
   const since = iso(subMonths(parseISO(todayLocal()), HISTORY_MONTHS))
-  const lines = await linesSince(since)
-  return lines
+  const [history, lines] = await Promise.all([listHistory(), linesSince(since)])
+  const listed = history
+    .filter((h) => h.section !== "other")
+    .reverse()
+    .map((h) => ({ product: h.name, section: h.section }))
+  const bought = lines
     .sort((a, b) => b.purchasedOn.localeCompare(a.purchasedOn))
     .map((l) => ({ product: l.product, section: l.section }))
+  return [...listed, ...bought]
 }
 
 /** The groceries budget, if the household has one: the budgeted expense category named for groceries. */
@@ -344,17 +404,18 @@ async function groceriesBudget(today: string) {
     new Map(rows.flatMap((r) => (r.id === null ? [] : [[r.id, r.spent] as const])))
   const [track] = trackBudgets(grocery, { month: byId(monthSpend), week: byId(weekSpend) }, today)
   return track
-    ? { name: track.name, period: track.period, budget: round2(track.budget), spent: round2(track.spent), left: round2(track.left), pace: track.pace }
+    ? { id: track.id, name: track.name, period: track.period, budget: round2(track.budget), spent: round2(track.spent), left: round2(track.left), pace: track.pace }
     : null
 }
 
 async function shoppingBase() {
   const today = todayLocal()
   const since = iso(subMonths(parseISO(today), HISTORY_MONTHS))
-  const [list, lines, budget] = await Promise.all([
+  const [list, lines, budget, sections] = await Promise.all([
     getShoppingList(),
     linesSince(since),
     groceriesBudget(today).catch(() => null),
+    getSections(),
   ])
   const onList = list.toGet.map((i) => i.name)
   const due = suggestions(
@@ -362,7 +423,7 @@ async function shoppingBase() {
     today,
     onList
   )
-  return { today, list, lines, budget, onList, due }
+  return { today, list, lines, budget, onList, due, sections }
 }
 
 /**
@@ -373,10 +434,11 @@ export async function loadShopping() {
   return shoppingView(await shoppingBase())
 }
 
-function shoppingView({ today, list, lines, budget, due }: Awaited<ReturnType<typeof shoppingBase>>) {
+function shoppingView({ today, list, lines, budget, due, sections }: Awaited<ReturnType<typeof shoppingBase>>) {
   return {
     today,
-    toGet: bySection(list.toGet),
+    sections,
+    toGet: bySection(list.toGet, sections),
     ticked: list.ticked,
     count: { toGet: list.toGet.length, ticked: list.ticked.length },
     suggestions: due,
@@ -423,11 +485,12 @@ export async function loadGroceryReport(months = 3) {
   const today = todayLocal()
   const since = iso(subMonths(parseISO(today), months))
   const db = await getDb()
-  const [receipts, lines] = await Promise.all([
+  const [receipts, lines, sections] = await Promise.all([
     must<Receipt[]>(
       db.from("receipts").select(COLUMNS.receipts).gte("purchased_on", since).order("purchased_on", { ascending: false }).order("id", { ascending: false })
     ),
     linesSince(since),
+    getSections(),
   ])
   const asLines = lines.map((l) => toLine(l, l.purchasedOn))
   const spent = round2(receipts.reduce((s, r) => s + Number(r.total), 0))
@@ -435,7 +498,7 @@ export async function loadGroceryReport(months = 3) {
     since,
     receiptCount: receipts.length,
     spent,
-    bySection: sectionSpend(asLines),
+    bySection: sectionSpend(asLines, sections),
     topProducts: topProducts(asLines),
     priceChanges: priceChanges(asLines),
     receipts: receipts.map((r) => ({
