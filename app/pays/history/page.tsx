@@ -11,7 +11,7 @@ import type { Trend } from "@/lib/allocation-history"
 import { formatMoney, type MoneyFormat } from "@/lib/format"
 import { getMembers } from "@/lib/planning/data"
 import { loadAllocationHistory } from "@/lib/planning/allocations"
-import { getSettings } from "@/lib/queries"
+import { getMoneyFormat } from "@/lib/queries"
 
 export const metadata: Metadata = { title: "Pay by pay" }
 
@@ -30,7 +30,7 @@ const AGREE_WITH_CLAUDE = `https://claude.ai/new?q=${encodeURIComponent("Let's d
  */
 export default async function AllocationsPage({ searchParams }: { searchParams: Promise<{ member?: string }> }) {
   const { member } = await searchParams
-  const [{ members, you }, fmt] = await Promise.all([getMembers(), getSettings()])
+  const [{ members, you }, fmt] = await Promise.all([getMembers(), getMoneyFormat()])
   const chosen = members.find((m) => m.id === member)?.id ?? you
   const history = await loadAllocationHistory(chosen).catch(() => null)
   const mine = chosen === you

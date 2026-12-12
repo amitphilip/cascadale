@@ -6,7 +6,7 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { bearerToken, tokenClient } from "@/lib/db"
 import { getSettings } from "@/lib/queries"
 import { PRACTICE, ROLE } from "@/lib/tools/guidance"
-import { withMoney } from "@/lib/tools/tool"
+import { ToolContent, withMoney } from "@/lib/tools/tool"
 import { TOOLS, type Tool } from "@/lib/tools/tools"
 
 // Cascadale's MCP server, for clients such as claude.ai, added as a connector: the
@@ -60,7 +60,9 @@ function register(server: McpServer, t: Tool) {
     },
     async (args: object) => {
       try {
-        return json(await withHouseholdMoney(await t.run(args as never)))
+        const out = await t.run(args as never)
+        if (out instanceof ToolContent) return { content: out.content }
+        return json(await withHouseholdMoney(out))
       } catch (err) {
         return failure(err)
       }

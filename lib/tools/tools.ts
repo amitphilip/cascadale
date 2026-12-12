@@ -40,6 +40,7 @@ import {
   type OneOff,
 } from "@/lib/db/schema"
 import { closeGoal, listGoals, saveGoal } from "@/lib/goals"
+import { photoData, PHOTOS_PER_READ, removeReceiptPhoto, waitingPhotos } from "@/lib/receipt-photos"
 import {
   addShoppingItems,
   clearTicked,
@@ -103,7 +104,7 @@ import {
 } from "@/lib/queries"
 import { QUESTION_KINDS, QUESTION_REFS, answerQuestion, askQuestion, listQuestions, withdrawQuestion } from "@/lib/questions"
 import { endRecurringPayment, listRecurringPayments, saveRecurringPayment } from "@/lib/recurring-payments"
-import { CHANGES_DATA, isoDate, tool, type Tool } from "@/lib/tools/tool"
+import { CHANGES_DATA, isoDate, tool, ToolContent, type ContentBlock, type Tool } from "@/lib/tools/tool"
 import { todayLocal } from "@/supabase/functions/_shared/akahu"
 
 export type { Tool }
@@ -360,12 +361,18 @@ export const TOOLS: Tool[] = [
     title: "Pay check-in",
     access: "memory",
     description:
-      "Start here: the pay check-in in one call, for when a pay lands, the start of a money conversation, or how things stand. In a fixed order: cashflow (this month, so far and by month end), spare (left by month end after everything planned), savings, pay (what landed, the next one), allocation (this pay's lines, whether it's agreed, what it leaves, anything uncovered, suggestedLines), suggestion (one recommendation), forPartner (what only the other member can decide, with where each stands). spoken is the brief to read out as it is. Also forYou (questions waiting on this member: answer_question with the id), coaching (wins, at most one nudge, the household's goals with progress, trends), context (preferences), openItems and data_health. It asks the partner forPartner's questions (each once) and keeps the check-in so the next can say what changed; notifyPartner false only looks.",
+      "Start here: the pay check-in in one call, for when a pay lands, the start of a money conversation, or how things stand. In a fixed order: cashflow (this month, so far and by month end), spare (left by month end after everything planned), savings, pay (what landed, the next one), allocation (this pay's lines, whether it's agreed, what it leaves, anything uncovered, suggestedLines), suggestion (one recommendation), forPartner (what only the other member can decide, with where each stands). spoken is the brief to read out as it is. Also forYou (questions waiting on this member: answer_question with the id), coaching (wins, at most one nudge, the household's goals with progress, trends), context (preferences), openItems and data_health; receiptPhotosWaiting when receipts snapped in the app wait for you to read (get_receipt_photos). It asks the partner forPartner's questions (each once) and keeps the check-in so the next can say what changed; notifyPartner false only looks.",
     input: {
       memberId,
       notifyPartner: z.boolean().optional().describe("Ask the partner their questions (default true; only for your own check-in)"),
     },
-    run: ({ memberId: id, notifyPartner }) => loadCheckIn({ memberId: id ?? null, notifyPartner }),
+    run: async ({ memberId: id, notifyPartner }) => {
+      const [checkIn, photos] = await Promise.all([
+        loadCheckIn({ memberId: id ?? null, notifyPartner }),
+        waitingPhotos(),
+      ])
+      return photos.length > 0 ? { ...checkIn, receiptPhotosWaiting: photos.length } : checkIn
+    },
   }),
 
   tool({
@@ -1309,9 +1316,10 @@ export const TOOLS: Tool[] = [
     title: "Save a receipt",
     access: "list",
     description:
-      "Save a shop's receipt from a photo the member shares: read every line yourself and save it (no need to confirm or ask them anything). For each line: name as printed (tidied), product as the plain thing, the same every time (\"milk\", \"bananas\", \"toilet paper\"), quantity, price (the line's total after any discount on it), and section. For food that goes off, set perishable and shelfLifeDays: your own estimate of a typical shelf life from purchase, unopened and stored as usual (spinach 5, milk 7, bread 5, chicken 2, hard cheese 30); frozen, tinned and dry goods aren't perishable. Never ask the member for these. It finds the bank transaction that paid (exact total, within a few days) unless you give transactionId, and takes what it bought off the shopping list. Then say in a sentence or two what it shows, and that use-by dates are only approximate. With id, it replaces a receipt saved before.",
+      "Save a shop's receipt from a photo the member shares: read every line yourself and save it (no need to confirm or ask them anything). For each line: name as printed (tidied), product as the plain thing, the same every time (\"milk\", \"bananas\", \"toilet paper\"), quantity, price (the line's total after any discount on it), and section. For food that goes off, set perishable and shelfLifeDays: your own estimate of a typical shelf life from purchase, unopened and stored as usual (spinach 5, milk 7, bread 5, chicken 2, hard cheese 30); frozen, tinned and dry goods aren't perishable. Never ask the member for these. It finds the bank transaction that paid (exact total, within a few days) unless you give transactionId, and takes what it bought off the shopping list. Then say in a sentence or two what it shows, and that use-by dates are only approximate. With id, it replaces a receipt saved before. With photoId (from get_receipt_photos), the photo it was read from is removed once saved.",
     input: {
       id: z.number().int().positive().optional().describe("A receipt saved before, to replace"),
+      photoId: z.number().int().positive().optional().describe("The waiting photo this was read from (get_receipt_photos)"),
       store: z.string().trim().min(1).max(80).describe("\"Woolworths Ponsonby\", \"Pak'nSave\""),
       purchasedOn: isoDate,
       total: z.number().nonnegative().describe("What was paid, as on the receipt"),
@@ -1332,7 +1340,10 @@ export const TOOLS: Tool[] = [
         .min(1)
         .max(300),
     },
-    run: (input) => saveReceipt(input),
+    run: async ({ photoId, ...input }) => {
+      const saved = await saveReceipt(input)
+      return photoId ? { ...saved, photoRemoved: await removeReceiptPhoto(photoId) } : saved
+    },
   }),
 
   tool({
@@ -1355,6 +1366,43 @@ export const TOOLS: Tool[] = [
       const gone = await deleteReceipt(id)
       if (gone.length === 0) throw new Error("Receipt not found")
       return { deleted: id }
+    },
+  }),
+
+  tool({
+    name: "get_receipt_photos",
+    title: "Receipt photos waiting",
+    access: "list",
+    description: `Receipt photos a member snapped in the app, waiting for you to read (get_checkin's receiptPhotosWaiting says how many). Returns the oldest ${PHOTOS_PER_READ} as images, with each one's photoId, who snapped it and when, and how many more wait. Read every line of each and save_receipt with its photoId, which removes the photo; then call again for the rest. If a photo isn't a receipt or can't be read, say so and discard_receipt_photo it.`,
+    input: {},
+    run: async () => {
+      const [photos, people] = await Promise.all([waitingPhotos(), getPeople()])
+      const nameOf = new Map(people.map((p) => [p.id, p.name]))
+      const batch = photos.slice(0, PHOTOS_PER_READ)
+      const images = await Promise.all(batch.map(photoData))
+      const summary = {
+        waiting: photos.length,
+        moreAfterThese: photos.length - batch.length,
+        photos: batch.map((p) => ({ photoId: p.id, snappedBy: p.addedBy ? (nameOf.get(p.addedBy) ?? null) : null, snappedAt: p.createdAt })),
+        ...(photos.length === 0 ? { note: "No receipt photos are waiting." } : {}),
+      }
+      const blocks: ContentBlock[] = [{ type: "text", text: JSON.stringify(summary) }]
+      batch.forEach((p, i) => {
+        blocks.push({ type: "text", text: `photoId ${p.id}:` }, { type: "image", data: images[i], mimeType: p.mimeType })
+      })
+      return new ToolContent(blocks)
+    },
+  }),
+
+  tool({
+    name: "discard_receipt_photo",
+    title: "Discard a receipt photo",
+    access: "list",
+    description: "Remove a waiting receipt photo that isn't a receipt, can't be read, or was already saved. save_receipt with photoId removes the photo itself, so this is only for those.",
+    input: { photoId: z.number().int().positive() },
+    run: async ({ photoId }) => {
+      if (!(await removeReceiptPhoto(photoId))) throw new Error("No waiting photo with that id")
+      return { discarded: photoId }
     },
   }),
 ]

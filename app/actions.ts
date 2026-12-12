@@ -2,7 +2,7 @@
 
 import { createHash } from "node:crypto"
 import { revalidatePath } from "next/cache"
-import { headers } from "next/headers"
+import { cookies, headers } from "next/headers"
 import { z } from "zod"
 
 import {
@@ -32,6 +32,7 @@ import {
   runAkahuSync,
   setAkahuIgnored,
 } from "@/lib/akahu"
+import { HIDE_VALUES_COOKIE } from "@/lib/format"
 import { categorizeInternalTransfers } from "@/lib/transfers"
 import { syncUncategorizedTodos } from "@/lib/uncategorized-todos"
 import {
@@ -1208,6 +1209,19 @@ export async function signIn(form: FormData) {
       await getDb()
     ).auth.signInWithPassword(signInSchema.parse(fields(form)))
     if (error) throw new Error(error.message)
+    return {}
+  })
+}
+
+/** Hide or show every amount on this device; pages mask them while the cookie is set. */
+export async function setValuesHidden(hidden: boolean) {
+  return run(async () => {
+    const store = await cookies()
+    if (hidden) {
+      store.set(HIDE_VALUES_COOKIE, "1", { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax" })
+    } else {
+      store.delete(HIDE_VALUES_COOKIE)
+    }
     return {}
   })
 }

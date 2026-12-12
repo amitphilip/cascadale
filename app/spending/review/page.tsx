@@ -21,7 +21,7 @@ import {
   getCategorizationStats,
   getUncategorizedMerchants,
   getRuleReview,
-  getSettings,
+  getMoneyFormat,
   type ReviewFilter,
 } from "@/lib/queries"
 
@@ -61,7 +61,7 @@ export default async function ReviewPage({
     showUncategorized ? getUncategorizedMerchants(q) : [],
     getCategorizationStats(),
     getCategories(),
-    getSettings(),
+    getMoneyFormat(),
   ])
   const options = categories.map(({ id, name, kind }) => ({ id, name, kind }))
 

@@ -11,7 +11,7 @@ import { loadMyAllocation } from "@/lib/month"
 import { getCurrentPlan } from "@/lib/plan-data"
 import { loadPlanInputs } from "@/lib/plan-inputs"
 import { getMembers } from "@/lib/planning/data"
-import { getAccountHolders, getSettings } from "@/lib/queries"
+import { getAccountHolders, getMoneyFormat } from "@/lib/queries"
 import { todayLocal } from "@/supabase/functions/_shared/akahu"
 
 export const metadata: Metadata = { title: "This pay" }
@@ -28,7 +28,7 @@ export default async function ThisPayPage() {
     getAccountHolders(),
     getCurrentPlan(),
     loadPlanInputs(),
-    getSettings(),
+    getMoneyFormat(),
   ])
   const today = todayLocal()
   // you first, then the other member

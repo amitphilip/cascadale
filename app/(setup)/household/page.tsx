@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/page-header"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { BUCKET_INFO, BUCKET_LIMIT, CONTEXT_BUCKETS } from "@/lib/household/buckets"
 import { getContext } from "@/lib/household/context"
-import { getSettings } from "@/lib/queries"
+import { getMoneyFormat } from "@/lib/queries"
 
 export const metadata: Metadata = { title: "Household" }
 
@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Household" }
  * them seeing it.
  */
 export default async function HouseholdPage() {
-  const [context, fmt] = await Promise.all([getContext(), getSettings()])
+  const [context, fmt] = await Promise.all([getContext(), getMoneyFormat()])
   const you = context.members.find((m) => m.isYou)
   const others = context.members.filter((m) => !m.isYou)
 

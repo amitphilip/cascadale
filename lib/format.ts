@@ -1,20 +1,42 @@
-export type MoneyFormat = { currency: string; locale: string }
+export type MoneyFormat = {
+  currency: string
+  locale: string
+  /** Amounts print as dots: this device has values hidden. Only pages set it (getMoneyFormat). */
+  hidden?: boolean
+}
+
+/** The cookie that keeps values hidden on one device. */
+export const HIDE_VALUES_COOKIE = "hide-values"
+
+const DIGIT_PARTS = new Set(["integer", "group", "decimal", "fraction", "compact"])
 
 /** The household's currency and locale until Settings says otherwise: Akahu is New Zealand only. */
 export const DEFAULT_MONEY: MoneyFormat = { currency: "NZD", locale: "en-NZ" }
 
 export function formatMoney(
   amount: number,
-  { currency, locale }: MoneyFormat,
+  { currency, locale, hidden }: MoneyFormat,
   opts: { signed?: boolean; compact?: boolean; /** whole dollars, no cents */ whole?: boolean } = {}
 ) {
-  return new Intl.NumberFormat(locale, {
+  const format = new Intl.NumberFormat(locale, {
     style: "currency",
     currency,
     signDisplay: opts.signed ? "exceptZero" : "auto",
     notation: opts.compact ? "compact" : "standard",
     maximumFractionDigits: opts.whole ? 0 : opts.compact ? 1 : 2,
-  }).format(amount)
+  })
+  if (!hidden) return format.format(amount)
+  // Hidden: the sign and currency symbol stay, every digit goes, so the size can't be read either.
+  let masked = false
+  return format
+    .formatToParts(amount)
+    .map((part) => {
+      if (!DIGIT_PARTS.has(part.type)) return part.value
+      if (masked) return ""
+      masked = true
+      return "•••"
+    })
+    .join("")
 }
 
 export function formatDate(iso: string, locale: string) {

@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/sidebar"
 import { OpenClaudeButton } from "@/components/open-claude"
 import { AccountMenu, Avatar } from "@/components/account-menu"
+import { HideValuesSidebarButton } from "@/components/hide-values-toggle"
 import { LogoMark } from "@/components/logo"
 import { inSection, NAV } from "@/lib/nav"
 
@@ -28,10 +29,12 @@ export function AppSidebar({
   uncategorized,
   name,
   email,
+  valuesHidden,
 }: {
   uncategorized: number
   name: string
   email: string | null
+  valuesHidden: boolean
 }) {
   const pathname = usePathname()
   const { setOpenMobile } = useSidebar()
@@ -103,6 +106,9 @@ export function AppSidebar({
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
+          <SidebarMenuItem>
+            <HideValuesSidebarButton hidden={valuesHidden} />
+          </SidebarMenuItem>
           <SidebarMenuItem>
             <AccountMenu
               name={name}

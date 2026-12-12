@@ -8,7 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { formatDate, formatMoney, type MoneyFormat } from "@/lib/format"
 import { listGoals, type GoalProgress } from "@/lib/goals"
 import { getMembers } from "@/lib/planning/data"
-import { getSettings } from "@/lib/queries"
+import { getMoneyFormat } from "@/lib/queries"
 import { usualSplit } from "@/lib/usual-split"
 
 export const metadata: Metadata = { title: "Goals" }
@@ -29,7 +29,7 @@ type Funding = { from: string; monthly: number }
  * towards it.
  */
 export default async function GoalsPage() {
-  const [goals, split, { members }, fmt] = await Promise.all([listGoals(), usualSplit(), getMembers(), getSettings()])
+  const [goals, split, { members }, fmt] = await Promise.all([listGoals(), usualSplit(), getMembers(), getMoneyFormat()])
   const funding = new Map<number, Funding[]>()
   for (const g of split.split ?? []) {
     for (const l of g.lines) {

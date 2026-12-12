@@ -32,7 +32,7 @@ import {
   type OneOffStatus,
   type PlannedMove,
 } from "@/lib/one-offs"
-import { getAccountsWithBalances, getOneOffs, getSettings } from "@/lib/queries"
+import { getAccountsWithBalances, getOneOffs, getMoneyFormat } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 import { todayLocal } from "@/supabase/functions/_shared/akahu"
 
@@ -55,7 +55,7 @@ export default async function OneOffsPage() {
   const [{ oneOffs, unlinked }, accounts, fmt] = await Promise.all([
     getOneOffs(),
     getAccountsWithBalances(),
-    getSettings(),
+    getMoneyFormat(),
   ])
   const today = todayLocal()
   const accountById = new Map(accounts.map((a) => [a.id, a]))

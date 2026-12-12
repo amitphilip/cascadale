@@ -19,7 +19,7 @@ import {
 import { formatDate, formatMoney, formatMonth, type MoneyFormat } from "@/lib/format"
 import { analyzeIncome, isIncome, type IncomeMonth } from "@/lib/income"
 import { loadIncomeModel } from "@/lib/income-sources-data"
-import { getAverageWindow, getCategories, getSettings } from "@/lib/queries"
+import { getAverageWindow, getCategories, getMoneyFormat } from "@/lib/queries"
 import { CADENCE_LABELS } from "@/lib/recurring"
 import { cn } from "@/lib/utils"
 
@@ -59,7 +59,7 @@ export default async function IncomePage({
 }) {
   const [{ range: rangeParam }, fmt, categories] = await Promise.all([
     searchParams,
-    getSettings(),
+    getMoneyFormat(),
     getCategories(),
   ])
   const range = parseRange(rangeParam)

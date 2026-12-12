@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { ACCOUNT_TYPE_LABELS, ASSET_KIND_LABELS, formatDate, formatMoney } from "@/lib/format"
 import { buildNetWorth, type NetWorthAccount } from "@/lib/net-worth"
-import { getAccountsWithBalances, getAssets, getSettings } from "@/lib/queries"
+import { getAccountsWithBalances, getAssets, getMoneyFormat } from "@/lib/queries"
 import { todayLocal } from "@/supabase/functions/_shared/akahu"
 
 export const metadata: Metadata = { title: "Net worth" }
@@ -18,7 +18,7 @@ export default async function NetWorthPage() {
   const [accounts, assets, fmt] = await Promise.all([
     getAccountsWithBalances(),
     getAssets(),
-    getSettings(),
+    getMoneyFormat(),
   ])
   const worth = buildNetWorth(accounts, assets)
   const money = (n: number) => formatMoney(n, fmt)

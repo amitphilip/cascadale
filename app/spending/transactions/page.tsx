@@ -31,7 +31,7 @@ import { formatDate, formatMoney, formatMonth } from "@/lib/format"
 import {
   getAccountsWithBalances,
   getCategories,
-  getSettings,
+  getMoneyFormat,
   getTransactionMonths,
   getTransactions,
 } from "@/lib/queries"
@@ -62,7 +62,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
     getAccountsWithBalances(),
     getCategories(),
     getTransactionMonths(),
-    getSettings(),
+    getMoneyFormat(),
   ])
   const accountOptions = accounts
     .filter((a) => !a.archived)

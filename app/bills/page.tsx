@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { formatDate, formatMoney, type MoneyFormat } from "@/lib/format"
 import { getMembers, loadRecurringPayments } from "@/lib/planning/data"
-import { getAccountsWithBalances, getCategories, getSettings } from "@/lib/queries"
+import { getAccountsWithBalances, getCategories, getMoneyFormat } from "@/lib/queries"
 import { listRecurringPayments, type RecurringPaymentRow } from "@/lib/recurring-payments"
 
 export const metadata: Metadata = { title: "Bills" }
@@ -38,7 +38,7 @@ export default async function BillsPage() {
     getMembers(),
     getAccountsWithBalances(),
     getCategories(),
-    getSettings(),
+    getMoneyFormat(),
   ])
   const accountName = (id: number | null) => (id === null ? null : (accounts.find((a) => a.id === id)?.name ?? null))
   const categoryName = (id: number | null) => (id === null ? null : (categories.find((c) => c.id === id)?.name ?? null))
