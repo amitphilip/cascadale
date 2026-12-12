@@ -39,6 +39,14 @@ export function formatMoney(
     .join("")
 }
 
+/**
+ * A note someone wrote, as shown on a page: the dollar amounts in it masked while values are
+ * hidden. Only "$1,500"-style amounts; other numbers (dates, counts) stay.
+ */
+export function noteText(text: string, { hidden }: MoneyFormat) {
+  return hidden ? text.replace(/\$\s?\d[\d,]*(\.\d+)?[kKmM]?/g, "$•••") : text
+}
+
 export function formatDate(iso: string, locale: string) {
   const [y, m, d] = iso.split("-").map(Number)
   return new Intl.DateTimeFormat(locale, {

@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/page-header"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { formatDate, formatMoney, type MoneyFormat } from "@/lib/format"
+import { formatDate, formatMoney, noteText, type MoneyFormat } from "@/lib/format"
 import { listGoals, type GoalProgress } from "@/lib/goals"
 import { getMembers } from "@/lib/planning/data"
 import { getMoneyFormat } from "@/lib/queries"
@@ -208,7 +208,7 @@ function GoalCard({
             </dd>
           </div>
         </dl>
-        {g.notes && <p className="text-xs text-pretty text-muted-foreground">{g.notes}</p>}
+        {g.notes && <p className="text-xs text-pretty text-muted-foreground">{noteText(g.notes, fmt)}</p>}
       </CardContent>
     </Card>
   )
