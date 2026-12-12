@@ -1,4 +1,4 @@
-import { createElement } from "react"
+import { createElement, type ReactNode } from "react"
 import {
   ArrowRightIcon,
   BriefcaseIcon,
@@ -51,10 +51,13 @@ function End({ end }: { end: FlowEnd }) {
 export function FlowPair({
   from,
   to,
+  wrapTo,
   className,
 }: {
   from: FlowEnd
   to: FlowEnd
+  /** wraps where it goes, e.g. in a button that changes it */
+  wrapTo?: (to: ReactNode) => ReactNode
   className?: string
 }) {
   return (
@@ -70,7 +73,7 @@ export function FlowPair({
         className="size-3 shrink-0 text-muted-foreground/70"
       />
       <span className="sr-only">to</span>
-      <End end={to} />
+      {wrapTo ? wrapTo(<End end={to} />) : <End end={to} />}
     </span>
   )
 }

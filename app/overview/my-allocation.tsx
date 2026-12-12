@@ -80,7 +80,7 @@ export async function MyAllocationCard({
   // cached for the request, so Home and Pays read the accounts once
   const accounts = await getAccountsWithBalances()
   const types = new Map(accounts.map((x) => [x.id, { type: x.type, logo: x.logoUrl }]))
-  // what a line with no account can be pointed at
+  // what a line can be pointed at: one with no account, or one with the wrong one
   const choices = accounts.filter((x) => !x.archived).map((x) => ({ id: x.id, name: x.name }))
   const day = (iso: string) =>
     new Intl.DateTimeFormat(fmt.locale, {
@@ -337,7 +337,7 @@ function Group({
   period: string
   /** each account's type and logo, for its icon */
   types?: Map<number, { type: AccountType; logo: string | null }>
-  /** the accounts a line with none can be pointed at */
+  /** the accounts a line can be pointed at, when it has none or the wrong one */
   choices?: { id: number; name: string }[]
   money: (n: number) => string
 }) {
@@ -367,6 +367,21 @@ function Group({
                       name: i.to,
                       ...(i.toAccountId !== null ? types?.get(i.toAccountId) : null),
                     }}
+                    // a usual-split line's account can be changed right here, if it's the wrong one
+                    wrapTo={
+                      !i.extra && choices.length > 0
+                        ? (to) => (
+                            <LineAccountPicker
+                              planItemId={i.id}
+                              title={i.title}
+                              accounts={choices}
+                              current={i.toAccountId}
+                            >
+                              {to}
+                            </LineAccountPicker>
+                          )
+                        : undefined
+                    }
                   />
                 )}
               </span>
