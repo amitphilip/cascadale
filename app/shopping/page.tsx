@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/page-header"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { formatMoney } from "@/lib/format"
-import { loadShopping } from "@/lib/groceries-data"
+import { loadShoppingPage } from "@/lib/groceries-data"
 import { getSettings } from "@/lib/queries"
 
 import { Checklist } from "./checklist"
@@ -29,7 +29,7 @@ const TONE: Record<string, MeterTone> = { over: "destructive", ahead: "warning",
  * perishables to use soon; without them, just the list.
  */
 export default async function ShoppingPage() {
-  const [view, fmt] = await Promise.all([loadShopping(), getSettings()])
+  const [view, fmt] = await Promise.all([loadShoppingPage(), getSettings()])
   const items = [...view.toGet.flatMap((g) => g.items), ...view.ticked]
   const budget = view.groceriesBudget
 
@@ -51,7 +51,7 @@ export default async function ShoppingPage() {
       </PageHeader>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <Checklist items={items} />
+        <Checklist items={items} catalogue={view.add.catalogue} prompts={view.add.prompts} />
 
         <div className="grid gap-6">
           {budget && (

@@ -7,8 +7,11 @@ import { freshCategories } from "@/lib/budget-percent"
 import { COLUMNS, getDb, getUserId, must, selectAll } from "@/lib/db"
 import { GROCERY_SECTIONS, type GrocerySection, type Receipt, type ReceiptItem, type ShoppingItem } from "@/lib/db/schema"
 import {
+  addPrompts,
   bySection,
+  catalogue,
   guessSection,
+  likelyFinished,
   matchTransaction,
   MATCH_WINDOW,
   nameKey,
@@ -344,11 +347,7 @@ async function groceriesBudget(today: string) {
     : null
 }
 
-/**
- * The shopping page and get_shopping_list: the list by section, what's usually bought and
- * due again, the perishables to use soon, and what's left in the groceries budget.
- */
-export async function loadShopping() {
+async function shoppingBase() {
   const today = todayLocal()
   const since = iso(subMonths(parseISO(today), HISTORY_MONTHS))
   const [list, lines, budget] = await Promise.all([
@@ -357,20 +356,59 @@ export async function loadShopping() {
     groceriesBudget(today).catch(() => null),
   ])
   const onList = list.toGet.map((i) => i.name)
+  const due = suggestions(
+    lines.map((l) => ({ product: l.product, section: l.section, date: l.purchasedOn })),
+    today,
+    onList
+  )
+  return { today, list, lines, budget, onList, due }
+}
+
+/**
+ * The shopping page and get_shopping_list: the list by section, what's usually bought and
+ * due again, the perishables to use soon, and what's left in the groceries budget.
+ */
+export async function loadShopping() {
+  return shoppingView(await shoppingBase())
+}
+
+function shoppingView({ today, list, lines, budget, due }: Awaited<ReturnType<typeof shoppingBase>>) {
   return {
     today,
     toGet: bySection(list.toGet),
     ticked: list.ticked,
     count: { toGet: list.toGet.length, ticked: list.ticked.length },
-    suggestions: suggestions(
-      lines.map((l) => ({ product: l.product, section: l.section, date: l.purchasedOn })),
-      today,
-      onList
-    ),
+    suggestions: due,
     useSoon: toUseSoon(lines, today),
     useByNote: USE_BY_DISCLAIMER,
     groceriesBudget: budget,
     hasReceipts: lines.length > 0,
+  }
+}
+
+/** Every name ever put on the list, with its aisle and day, for the add box to offer again. */
+async function listHistory() {
+  const db = await getDb()
+  const rows = await selectAll<{ name: string; section: GrocerySection; createdAt: string }>((from, to) =>
+    db.from("shopping_items").select("name, section, createdAt:created_at").order("id").range(from, to)
+  )
+  return rows.map((r) => ({ name: r.name, section: r.section, date: r.createdAt.slice(0, 10) }))
+}
+
+/**
+ * The shopping page: the view as get_shopping_list has it, plus what the add box offers:
+ * everything the household has had (and common things), and what to suggest before anything's
+ * typed: what's due again and the perishables probably finished.
+ */
+export async function loadShoppingPage() {
+  const [base, history] = await Promise.all([shoppingBase(), listHistory()])
+  const bought = base.lines.map((l) => ({ product: l.product, section: l.section, date: l.purchasedOn }))
+  return {
+    ...shoppingView(base),
+    add: {
+      catalogue: catalogue(history, bought),
+      prompts: addPrompts(base.due, likelyFinished(base.lines, base.today, base.onList)),
+    },
   }
 }
 

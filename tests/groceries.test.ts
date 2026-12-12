@@ -1,6 +1,10 @@
 import { describe, expect, test } from "vitest"
 
 import {
+  addPrompts,
+  catalogue,
+  likelyFinished,
+  matchCatalogue,
   bySection,
   guessSection,
   matchTransaction,
@@ -179,5 +183,89 @@ describe("matchTransaction", () => {
     expect(matchTransaction({ total: 50, purchasedOn: "2026-12-10" }, [tx(1, "2026-12-15", -50)])).toBeNull()
     expect(matchTransaction({ total: 50, purchasedOn: "2026-12-10" }, [tx(1, "2026-12-10", 50)])).toBeNull()
     expect(matchTransaction({ total: 50, purchasedOn: "2026-12-10" }, [tx(1, "2026-12-09", -50)])?.id).toBe(1)
+  })
+})
+
+describe("catalogue", () => {
+  const common = { dairy: ["Milk", "Eggs"], bakery: ["Bread"] }
+
+  test("what the household has had comes first, most often first, then common things they haven't", () => {
+    const added = [
+      { name: "bread", section: "bakery" as const, date: "2026-11-01" },
+      { name: "Oat milk", section: "dairy" as const, date: "2026-11-02" },
+      { name: "Oat milk", section: "dairy" as const, date: "2026-11-09" },
+    ]
+    const bought = [{ product: "Feijoas", section: "produce" as const, date: "2026-11-05" }]
+    const names = catalogue(added, bought, common).map((e) => e.name)
+    expect(names).toEqual(["Oat milk", "Feijoas", "bread", "Milk", "Eggs"])
+  })
+
+  test("a thing keeps the name last given it, and a receipt counts once a day", () => {
+    const added = [
+      { name: "eggs", section: "dairy" as const, date: "2026-11-01" },
+      { name: "Eggs", section: "dairy" as const, date: "2026-11-08" },
+    ]
+    const bought = [
+      { product: "eggs", section: "dairy" as const, date: "2026-11-08" },
+      { product: "Eggs", section: "dairy" as const, date: "2026-11-08" },
+    ]
+    const [eggs] = catalogue(added, bought, common)
+    expect(eggs).toMatchObject({ name: "Eggs", uses: 3, last: "2026-11-08" })
+  })
+})
+
+describe("matchCatalogue", () => {
+  const entries = catalogue(
+    [{ name: "Oat milk", section: "dairy", date: "2026-11-01" }],
+    [],
+    { dairy: ["Milk", "Buttermilk"], produce: ["Mushrooms", "Mandarins"] }
+  )
+
+  test("names that start with what's typed, then a word that does, then anywhere", () => {
+    expect(matchCatalogue(entries, "mil").map((e) => e.name)).toEqual(["Milk", "Oat milk", "Buttermilk"])
+  })
+
+  test("leaves out what's on the list already, whatever the case", () => {
+    expect(matchCatalogue(entries, "m", ["milk", "MUSHROOMS"]).map((e) => e.name)).toEqual(["Mandarins", "Oat milk", "Buttermilk"])
+  })
+
+  test("nothing typed, nothing offered", () => {
+    expect(matchCatalogue(entries, "  ")).toEqual([])
+  })
+})
+
+describe("likelyFinished", () => {
+  const item = { id: 1, name: "Strawberries 250g", product: "strawberries", purchasedOn: "2026-12-01", perishable: true, shelfLifeDays: 5, usedAt: null }
+
+  test("past its estimated date in the last few days, or marked used", () => {
+    expect(likelyFinished([item], "2026-12-08", [])).toEqual([
+      { name: "strawberries", section: "other", kind: "finished", reason: "Probably finished by now" },
+    ])
+    expect(likelyFinished([{ ...item, usedAt: "2026-12-03T08:00:00Z" }], "2026-12-04", [])[0].reason).toBe("Used up 1 day ago")
+  })
+
+  test("not while it should still be good, nor long gone, nor on the list", () => {
+    expect(likelyFinished([item], "2026-12-05", [])).toEqual([])
+    expect(likelyFinished([item], "2026-12-20", [])).toEqual([])
+    expect(likelyFinished([item], "2026-12-08", ["Strawberries"])).toEqual([])
+  })
+
+  test("a newer one bought means there's still some", () => {
+    const newer = { ...item, id: 2, purchasedOn: "2026-12-07" }
+    expect(likelyFinished([item, newer], "2026-12-08", [])).toEqual([])
+  })
+})
+
+describe("addPrompts", () => {
+  test("due first, and a finished thing that's also due only once", () => {
+    const due = [{ product: "milk", section: "dairy" as const, everyDays: 7, lastBought: "2026-12-01", daysSince: 9 }]
+    const finished = [
+      { name: "Milk", section: "dairy" as const, kind: "finished" as const, reason: "Used up today" },
+      { name: "spinach", section: "produce" as const, kind: "finished" as const, reason: "Probably finished by now" },
+    ]
+    expect(addPrompts(due, finished)).toEqual([
+      { name: "milk", section: "dairy", kind: "due", reason: "Usually every 7 days · last 9 days ago" },
+      finished[1],
+    ])
   })
 })

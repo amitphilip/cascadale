@@ -1,17 +1,17 @@
 "use client"
 
-import { useOptimistic, useRef, useState, useTransition } from "react"
-import { BroomIcon, CheckIcon, PlusIcon, ShoppingCartIcon, XIcon } from "@phosphor-icons/react"
+import { useOptimistic, useTransition } from "react"
+import { BroomIcon, CheckIcon, ShoppingCartIcon, XIcon } from "@phosphor-icons/react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
 import type { ShoppingItem } from "@/lib/db/schema"
-import { bySection, guessSection } from "@/lib/groceries"
+import { type AddPrompt, bySection, type CatalogueEntry, guessSection, nameKey } from "@/lib/groceries"
 import { cn } from "@/lib/utils"
 
 import { addToList, clearTickedItems, removeFromList, setTicked } from "./actions"
+import { AddItems, type NewThing } from "./add-items"
 
 type Change =
   | { type: "add"; items: ShoppingItem[] }
@@ -32,26 +32,25 @@ function apply(items: ShoppingItem[], c: Change): ShoppingItem[] {
   }
 }
 
-/** "milk, eggs; 2 avocados" → milk, eggs, 2 avocados. */
-const split = (text: string) =>
-  text
-    .split(/[,;\n]/)
-    .map((s) => s.trim())
-    .filter(Boolean)
-
 /** Items added here wait under negative ids until the server has them. */
 let draftId = -1
 
 /**
- * The shared list as a checklist: add one or several things at once, tick them off by aisle
- * as you go, and clear what's in the trolley when you're done. Every tap shows at once and
- * saves behind it.
+ * The shared list as a checklist: add one or several things at once (as tags, from a list
+ * that learns what the household gets), tick them off by aisle as you go, and clear what's in
+ * the trolley when you're done. Every tap shows at once and saves behind it.
  */
-export function Checklist({ items }: { items: ShoppingItem[] }) {
+export function Checklist({
+  items,
+  catalogue,
+  prompts,
+}: {
+  items: ShoppingItem[]
+  catalogue: CatalogueEntry[]
+  prompts: AddPrompt[]
+}) {
   const [shown, change] = useOptimistic(items, apply)
   const [, startTransition] = useTransition()
-  const [text, setText] = useState("")
-  const input = useRef<HTMLInputElement>(null)
 
   function save(c: Change, act: () => Promise<{ ok: boolean; error?: string }>, success?: string) {
     startTransition(async () => {
@@ -66,16 +65,21 @@ export function Checklist({ items }: { items: ShoppingItem[] }) {
     })
   }
 
-  function add(e: React.FormEvent) {
-    e.preventDefault()
-    const names = split(text)
-    if (names.length === 0) return
-    const drafts = names.map(
-      (name): ShoppingItem => ({
+  const toGet = shown.filter((i) => i.checkedAt === null)
+  const ticked = shown.filter((i) => i.checkedAt !== null)
+
+  function add(things: NewThing[]) {
+    const onList = new Set(toGet.map((i) => nameKey(i.name)))
+    const fresh = things.filter((t) => !onList.has(nameKey(t.name)))
+    const already = things.filter((t) => onList.has(nameKey(t.name)))
+    if (already.length > 0) toast.message(`Already on the list: ${already.map((t) => t.name).join(", ")}`)
+    if (fresh.length === 0) return
+    const drafts = fresh.map(
+      (t): ShoppingItem => ({
         id: draftId--,
-        name,
+        name: t.name,
         quantity: null,
-        section: guessSection(name),
+        section: t.section ?? guessSection(t.name),
         note: null,
         addedBy: null,
         addedVia: "app",
@@ -86,22 +90,17 @@ export function Checklist({ items }: { items: ShoppingItem[] }) {
         createdAt: new Date().toISOString(),
       })
     )
-    setText("")
-    input.current?.focus()
     startTransition(async () => {
       change({ type: "add", items: drafts })
       try {
-        const res = await addToList(names.map((name) => ({ name })))
+        const res = await addToList(fresh.map((t) => ({ name: t.name, section: t.section ?? null })))
         if (!res.ok) toast.error(res.error)
-        else if (res.alreadyOnList.length > 0) toast.message(`Already on the list: ${res.alreadyOnList.join(", ")}`)
       } catch {
         toast.error("Couldn't reach the server. Try again.")
       }
     })
   }
 
-  const toGet = shown.filter((i) => i.checkedAt === null)
-  const ticked = shown.filter((i) => i.checkedAt !== null)
   const tick = (i: ShoppingItem, checked: boolean) =>
     i.id > 0 && save({ type: "tick", id: i.id, checked }, () => setTicked(i.id, checked))
   const remove = (i: ShoppingItem) => i.id > 0 && save({ type: "remove", id: i.id }, () => removeFromList(i.id))
@@ -109,21 +108,7 @@ export function Checklist({ items }: { items: ShoppingItem[] }) {
   return (
     <Card className="max-sm:[--card-spacing:--spacing(4)]">
       <CardContent className="grid gap-5">
-        <form onSubmit={add} className="flex gap-2">
-          <Input
-            ref={input}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="Add milk, bread, eggs…"
-            aria-label="Add to the list (separate several with commas)"
-            enterKeyHint="done"
-            autoComplete="off"
-            className="h-11 text-base sm:text-sm"
-          />
-          <Button type="submit" size="icon" className="size-11 shrink-0" aria-label="Add" disabled={!text.trim()}>
-            <PlusIcon weight="bold" />
-          </Button>
-        </form>
+        <AddItems catalogue={catalogue} prompts={prompts} onList={toGet.map((i) => i.name)} onAdd={add} />
 
         {shown.length === 0 && (
           <p className="flex items-center gap-2 py-6 text-sm text-muted-foreground">

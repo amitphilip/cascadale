@@ -293,3 +293,163 @@ export function matchTransaction(receipt: { total: number; purchasedOn: string }
       .sort((a, b) => Math.abs(a.days) - Math.abs(b.days) || a.t.id - b.t.id)[0]?.t ?? null
   )
 }
+
+// ── Adding to the list: the catalogue and what to suggest ──
+
+/**
+ * Everyday things, so the add box has something to offer before the household has any
+ * history. Their own names take over as they add things and share receipts.
+ */
+export const COMMON_ITEMS: Partial<Record<GrocerySection, string[]>> = {
+  produce: ["Bananas", "Apples", "Avocados", "Tomatoes", "Potatoes", "Kumara", "Onions", "Garlic", "Carrots", "Broccoli", "Lettuce", "Spinach", "Cucumber", "Capsicum", "Mushrooms", "Lemons", "Kiwifruit", "Mandarins", "Berries", "Grapes", "Courgettes", "Ginger", "Coriander"],
+  bakery: ["Bread", "Wraps", "Bagels", "Burger buns", "Croissants", "Pita bread"],
+  dairy: ["Milk", "Eggs", "Butter", "Cheese", "Yoghurt", "Cream", "Sour cream", "Oat milk"],
+  meat: ["Chicken breast", "Chicken thighs", "Beef mince", "Sausages", "Bacon", "Ham", "Salmon", "Steak", "Lamb chops"],
+  pantry: ["Rice", "Pasta", "Noodles", "Flour", "Sugar", "Olive oil", "Tinned tomatoes", "Baked beans", "Cereal", "Rolled oats", "Peanut butter", "Honey", "Jam", "Stock", "Soy sauce", "Tomato sauce", "Mayonnaise", "Salt", "Pepper", "Chickpeas", "Coconut milk"],
+  frozen: ["Frozen peas", "Frozen berries", "Ice cream", "Frozen chips", "Frozen veg"],
+  drinks: ["Coffee", "Tea", "Orange juice", "Sparkling water"],
+  snacks: ["Biscuits", "Crackers", "Chips", "Chocolate", "Muesli bars", "Popcorn"],
+  household: ["Toilet paper", "Paper towels", "Dishwasher tablets", "Dishwashing liquid", "Laundry powder", "Rubbish bags", "Tin foil", "Cling wrap", "Sponges", "Spray cleaner"],
+  personal: ["Toothpaste", "Shampoo", "Conditioner", "Soap", "Deodorant", "Tissues"],
+}
+
+/** One thing the add box can offer: a name, its aisle, and how often the household has had it. */
+export type CatalogueEntry = {
+  name: string
+  section: GrocerySection
+  /** times put on the list plus days bought on a receipt; 0 for a common item never had */
+  uses: number
+  /** the last time it was on the list or bought */
+  last: string | null
+}
+
+/**
+ * Everything the household has put on the list or bought, most often first, then the common
+ * items they haven't, so the list of things to pick from grows as they use it. A thing keeps
+ * the name they last gave it on the list; a receipt's name only for what never went on it.
+ */
+export function catalogue(
+  added: { name: string; section: GrocerySection; date: string }[],
+  bought: Purchase[],
+  common = COMMON_ITEMS
+): CatalogueEntry[] {
+  const byKey = new Map<string, CatalogueEntry & { listed: boolean; days: Set<string> }>()
+  const sorted = [...added].sort((a, b) => a.date.localeCompare(b.date))
+  for (const a of sorted) {
+    const key = nameKey(a.name)
+    if (!key) continue
+    const e = byKey.get(key) ?? { name: a.name, section: a.section, uses: 0, last: null, listed: true, days: new Set() }
+    Object.assign(e, { name: a.name, section: a.section, uses: e.uses + 1, last: a.date })
+    byKey.set(key, e)
+  }
+  for (const b of bought) {
+    const key = nameKey(b.product)
+    if (!key) continue
+    const e = byKey.get(key) ?? { name: b.product, section: b.section, uses: 0, last: null, listed: false, days: new Set() }
+    if (!e.days.has(b.date)) {
+      e.days.add(b.date)
+      e.uses += 1
+      if (!e.last || b.date > e.last) e.last = b.date
+    }
+    byKey.set(key, e)
+  }
+  const had = [...byKey.values()]
+    .sort((a, b) => b.uses - a.uses || (b.last ?? "").localeCompare(a.last ?? "") || a.name.localeCompare(b.name))
+    .map(({ name, section, uses, last }) => ({ name, section, uses, last }))
+  const rest: CatalogueEntry[] = []
+  for (const section of GROCERY_SECTIONS) {
+    for (const name of common[section] ?? []) {
+      const key = nameKey(name)
+      if (byKey.has(key)) continue
+      byKey.set(key, { name, section, uses: 0, last: null, listed: false, days: new Set() })
+      rest.push({ name, section, uses: 0, last: null })
+    }
+  }
+  return [...had, ...rest]
+}
+
+/**
+ * What to offer for what's been typed, best first: names that start with it, then names with
+ * a word that does, then names that contain it; among those, what the household has most.
+ * Nothing in `except` (on the list already, or about to be).
+ */
+export function matchCatalogue(entries: CatalogueEntry[], typed: string, except: string[] = [], limit = 8) {
+  const q = typed.toLowerCase().replace(/\s+/g, " ").trim()
+  if (!q) return []
+  const qKey = nameKey(q)
+  const skip = new Set(except.map(nameKey))
+  const scored: { e: CatalogueEntry; score: number }[] = []
+  for (const e of entries) {
+    if (skip.has(nameKey(e.name))) continue
+    const name = e.name.toLowerCase()
+    const key = nameKey(e.name)
+    let score = 0
+    if (name.startsWith(q) || (qKey && key.startsWith(qKey))) score = 3
+    else if (name.split(/[^\p{L}\p{N}]+/u).some((w) => w.startsWith(q)) || (qKey && ` ${key}`.includes(` ${qKey}`))) score = 2
+    else if (name.includes(q)) score = 1
+    if (score) scored.push({ e, score })
+  }
+  return scored
+    .sort((a, b) => b.score - a.score || b.e.uses - a.e.uses || a.e.name.length - b.e.name.length)
+    .slice(0, limit)
+    .map((s) => s.e)
+}
+
+/** A suggestion to add, with why: due again by the household's rhythm, or probably used up. */
+export type AddPrompt = { name: string; section: GrocerySection; kind: "due" | "finished"; reason: string }
+
+/** A perishable that went past its estimated date, or was marked used, this recently is probably finished. */
+export const FINISHED_WITHIN_DAYS = 5
+
+/**
+ * Perishables from the receipts that are probably finished: marked used, or past Claude's
+ * estimate of their shelf life, in the last few days. Only the latest purchase of each
+ * product counts (a newer one means there's still some), and nothing already on the list.
+ */
+export function likelyFinished(
+  items: (Perishable & { section?: GrocerySection })[],
+  today: string,
+  onList: string[]
+): AddPrompt[] {
+  const latest = new Map<string, Perishable & { section?: GrocerySection }>()
+  for (const i of items) {
+    const key = nameKey(i.product || i.name)
+    const prev = latest.get(key)
+    if (!prev || i.purchasedOn > prev.purchasedOn) latest.set(key, i)
+  }
+  const out: (AddPrompt & { ago: number })[] = []
+  for (const i of latest.values()) {
+    if (!i.perishable) continue
+    if (onList.some((n) => sameThing(n, i.product) || sameThing(n, i.name))) continue
+    let ago: number | null = null
+    let reason = ""
+    if (i.usedAt) {
+      ago = differenceInCalendarDays(parseISO(today), parseISO(i.usedAt.slice(0, 10)))
+      reason = ago === 0 ? "Used up today" : `Used up ${ago} day${ago === 1 ? "" : "s"} ago`
+    } else if (i.shelfLifeDays !== null) {
+      const useBy = addDays(parseISO(i.purchasedOn), i.shelfLifeDays)
+      ago = differenceInCalendarDays(parseISO(today), useBy)
+      reason = "Probably finished by now"
+    }
+    if (ago === null || ago < 0 || ago > FINISHED_WITHIN_DAYS) continue
+    out.push({ name: i.product || i.name, section: i.section ?? "other", kind: "finished", reason, ago })
+  }
+  return out
+    .sort((a, b) => a.ago - b.ago || a.name.localeCompare(b.name))
+    .map((p) => ({ name: p.name, section: p.section, kind: p.kind, reason: p.reason }))
+}
+
+/**
+ * What to suggest adding before anything's typed: what's due again by the household's
+ * rhythm, then the perishables probably finished, each thing once.
+ */
+export function addPrompts(due: Suggestion[], finished: AddPrompt[]): AddPrompt[] {
+  const out: AddPrompt[] = due.map((s) => ({
+    name: s.product,
+    section: s.section,
+    kind: "due",
+    reason: `Usually every ${s.everyDays} day${s.everyDays === 1 ? "" : "s"} · last ${s.daysSince} days ago`,
+  }))
+  for (const f of finished) if (!out.some((p) => sameThing(p.name, f.name))) out.push(f)
+  return out
+}
