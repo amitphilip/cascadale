@@ -272,6 +272,24 @@ export function topProducts(lines: Line[], limit = 10) {
     .slice(0, limit)
 }
 
+export type MonthOfReceipts<T> = { month: string; count: number; spent: number; receipts: T[] }
+
+/** Receipts by the month they were bought in, latest month first, each with its count and total. */
+export function receiptsByMonth<T extends { purchasedOn: string; total: number }>(receipts: T[]): MonthOfReceipts<T>[] {
+  const months = new Map<string, MonthOfReceipts<T>>()
+  for (const r of receipts) {
+    const month = r.purchasedOn.slice(0, 7)
+    const entry = months.get(month) ?? { month, count: 0, spent: 0, receipts: [] }
+    entry.count += 1
+    entry.spent += r.total
+    entry.receipts.push(r)
+    months.set(month, entry)
+  }
+  return [...months.values()]
+    .map((m) => ({ ...m, spent: round2(m.spent) }))
+    .sort((a, b) => b.month.localeCompare(a.month))
+}
+
 // ── Receipts and the bank ──
 
 export type Candidate = { id: number; date: string; amount: number; description: string }

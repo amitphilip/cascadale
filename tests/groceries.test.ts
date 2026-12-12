@@ -10,6 +10,7 @@ import {
   matchTransaction,
   nameKey,
   priceChanges,
+  receiptsByMonth,
   sameThing,
   sectionSpend,
   suggestions,
@@ -164,6 +165,34 @@ describe("prices and spend", () => {
       { product: "milk", spent: 8, times: 2 },
       { product: "apples", spent: 6, times: 1 },
     ])
+  })
+})
+
+describe("receiptsByMonth", () => {
+  const receipt = (id: number, purchasedOn: string, total: number) => ({ id, purchasedOn, total })
+
+  test("latest month first, each with its count and total, receipts in the order given", () => {
+    const months = receiptsByMonth([
+      receipt(5, "2026-12-09", 80),
+      receipt(4, "2026-12-02", 40),
+      receipt(3, "2026-11-20", 55.5),
+      receipt(1, "2026-10-03", 12),
+      receipt(2, "2026-11-04", 30),
+    ])
+    expect(months.map((m) => [m.month, m.count, m.spent])).toEqual([
+      ["2026-12", 2, 120],
+      ["2026-11", 2, 85.5],
+      ["2026-10", 1, 12],
+    ])
+    expect(months[1].receipts.map((r) => r.id)).toEqual([3, 2])
+  })
+
+  test("totals rounded to the cent", () => {
+    expect(receiptsByMonth([receipt(1, "2026-12-01", 10.1), receipt(2, "2026-12-02", 20.2)])[0].spent).toBe(30.3)
+  })
+
+  test("no receipts, no months", () => {
+    expect(receiptsByMonth([])).toEqual([])
   })
 })
 

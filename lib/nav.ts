@@ -42,10 +42,11 @@ export const GOALS_TABS: SectionTab[] = [
   { href: "/goals/net-worth", label: "Net worth" },
 ]
 
-/** The household's shared shopping list, and what the grocery receipts show. */
+/** The household's shared shopping list, the receipts saved, and what they show. */
 export const SHOPPING_TABS: SectionTab[] = [
   { href: "/shopping", label: "List" },
   { href: "/shopping/receipts", label: "Receipts" },
+  { href: "/shopping/insights", label: "Insights" },
 ]
 
 /** Everything that's setup: you and the household, the accounts and feeds, and the categories. */
